@@ -77,24 +77,35 @@ export class Viewer {
     this.requestRender();
   }
 
-  /** Frame a bounding box (world): the default view looks at the product from the front-right, slightly above. */
-  frameBox(box, { animate = true } = {}) {
+  /**
+   * Frame a bounding box (world). The default view looks at the product from the front-right, slightly above;
+   * `keepDirection` keeps the direction the user is looking from (a mounting change) and only fits the distance.
+   */
+  frameBox(box, { animate = true, keepDirection = false } = {}) {
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const fov = THREE.MathUtils.degToRad(this.camera.fov), fitH = sphere.radius / Math.sin(fov / 2);
     const fitW = sphere.radius / Math.sin(Math.atan(Math.tan(fov / 2) * this.camera.aspect));
     const dist = Math.max(fitH, fitW) * 1.08;
-    const dir = new THREE.Vector3(0.5, 0.34, 0.8).normalize();   // front (+Z) first, the right side in view
-    this.home = { position: sphere.center.clone().addScaledVector(dir, dist), target: sphere.center.clone() };
+    const dir = keepDirection ? this.camera.position.clone().sub(this.controls.target).normalize()
+      : new THREE.Vector3(0.5, 0.34, 0.8).normalize();             // front (+Z) first, the right side in view
+    if (dir.lengthSq() < 0.5) dir.set(0.5, 0.34, 0.8).normalize();
+    const home = { position: sphere.center.clone().addScaledVector(dir, dist), target: sphere.center.clone() };
+    if (!keepDirection) this.home = home;
+    else this.home = { position: sphere.center.clone().addScaledVector(new THREE.Vector3(0.5, 0.34, 0.8).normalize(), dist), target: sphere.center.clone() };
     this.controls.maxDistance = Math.max(12, dist * 3);
-    this.resetCamera(animate);
+    this.moveTo(home, animate);
   }
 
   /** Back to the default view (the Reset view button). */
-  resetCamera(animate = true) {
-    const { position, target } = this.home;
+  resetCamera(animate = true) { this.moveTo(this.home, animate); }
+
+  moveTo({ position, target }, animate = true) {
+    this.moves = (this.moves || 0) + 1;                            // camera moves made by the app (tests)
     if (!animate) { this.camera.position.copy(position); this.controls.target.copy(target); this.controls.update(); this.requestRender(); return; }
     const p0 = this.camera.position.clone(), t0 = this.controls.target.clone(), start = performance.now(), dur = 650;
+    const id = (this.moveId = (this.moveId || 0) + 1);
     const step = (now) => {
+      if (id !== this.moveId) return;                              // a newer move took over
       const u = Math.min(1, (now - start) / dur), e = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
       this.camera.position.lerpVectors(p0, position, e); this.controls.target.lerpVectors(t0, target, e); this.requestRender();
       if (u < 1) requestAnimationFrame(step);
@@ -108,7 +119,9 @@ export class Viewer {
     for (const m of this.stage.children) if (m.name === 'stage-ring') m.scale.setScalar(r / 0.87);
     const c = box.getCenter(new THREE.Vector3());
     this.stage.position.set(c.x, 0, c.z);
-    this.key.target.position.copy(c); this.key.position.set(c.x + 2.2, 4.2, c.z + 2.8);
+    const h = Math.max(1, s.y, Math.hypot(s.x, s.z)), sc = this.key.shadow.camera;
+    sc.left = sc.bottom = -1.1 * h; sc.right = sc.top = 1.1 * h; sc.far = 12 * h; sc.updateProjectionMatrix();
+    this.key.target.position.copy(c); this.key.position.set(c.x + 2.2 * h, c.y + 4.2 * h, c.z + 2.8 * h);
     this.requestRender();
   }
 }

@@ -5,9 +5,10 @@ const SLOTS = ['base', 'product', 'hepa', 'carbon'];
 
 /**
  * The configured product in the 3D view: one assembly group with four slots — mounting base, Mist-Fit 550, HEPA element,
- * Carbon Filter Unit. `apply(view)` changes only the slots whose asset changed (the camera is not touched), so every
- * slot holds at most one object and nothing is ever duplicated. A slot whose asset is pending stays empty: no stand-in
- * geometry is drawn.
+ * Carbon Filter Unit. `apply(view)` changes only the slots whose asset changed, so every slot holds at most one object
+ * and nothing is ever duplicated. A slot whose asset is pending stays empty: no stand-in geometry is drawn.
+ * Camera: a filter change never moves it; a mounting change re-frames the new assembly (a Floor Stand is 2.2 m tall, a
+ * Standard base 0.7 m) from the direction the user is looking.
  */
 export class ProductScene {
   constructor(viewer, library) {
@@ -23,6 +24,7 @@ export class ProductScene {
   apply(view) {
     const seq = ++this.seq;
     this.ready = (async () => {
+      let baseChanged = false;
       for (const s of SLOTS) {
         const want = view.slots[s] && view.slots[s].status === 'available' ? view.slots[s].id : null;
         const slot = this.slots[s];
@@ -32,27 +34,54 @@ export class ProductScene {
         if (slot.object) slot.object.removeFromParent();       // shared buffers stay cached in the library
         slot.assetId = want; slot.object = obj;
         if (obj) { obj.name = `slot:${s}`; this.root.add(obj); }
+        if (s === 'base') baseChanged = true;
       }
-      this.layout();
+      this.layout({ reframe: baseChanged });
       this.viewer.requestRender();
     })();
     return this.ready;
   }
 
-  /** Place the slots: the base on the floor, the product on the base's seat (or on the floor while the base is pending). */
-  layout() {
+  /**
+   * Place the slots. Base: lowest point on the floor (its GLB origin is its seat). Product: its seat — the centre of
+   * its 8 bottom clip nuts, on the underside of the Unit Body (catalog ASSETS.mf550.frame) — on the base's seat, front
+   * towards the viewer. Both seats are measured from the CAD, so the unit's clip nuts line up with the tray's flange
+   * slots (checked by the tests). Without a base the unit stands on the floor.
+   */
+  layout({ reframe = false } = {}) {
     const p = this.slots.product.object, b = this.slots.base.object;
+    const seat = new THREE.Vector3();
+    if (b) {
+      b.position.set(0, 0, 0); b.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(b);
+      b.position.set(0, -bb.min.y, 0);
+      seat.copy(b.position);
+    }
     if (p) {
       const f = ASSETS.mf550.frame;
       p.rotation.set(0, -Math.PI / 2, 0);                        // CAD front (+X) towards the viewer (+Z)
-      const seat = b && b.userData.seatY !== undefined ? b.userData.seatY : 0;   // base files will carry their seat height
-      p.position.set(0, seat - f.bottomY, 0);
+      const cadSeat = new THREE.Vector3(f.seat[0], f.bottomY, f.seat[1]).applyEuler(p.rotation);
+      p.position.copy(seat).sub(cadSeat);
     }
     this.root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(this.root);
     if (box.isEmpty()) return;
     this.viewer.fitStage(box);
     if (!this.framed) { this.viewer.frameBox(box, { animate: false }); this.framed = true; }
+    else if (reframe) this.viewer.frameBox(box, { animate: true, keepDirection: true });
+  }
+
+  /** World positions of the unit's 8 fixing holes (tests: each must sit in a tray flange slot). */
+  fixingsWorld() {
+    const p = this.slots.product.object; if (!p) return [];
+    p.updateMatrixWorld(true);
+    return ASSETS.mf550.frame.fixings.map((q) => new THREE.Vector3(...q).applyMatrix4(p.matrixWorld).toArray());
+  }
+
+  /** World position of the base's seat (its GLB origin). */
+  seatWorld() {
+    const b = this.slots.base.object; if (!b) return null;
+    b.updateMatrixWorld(true); return new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).toArray();
   }
 
   /** What the scene holds now (tests, diagnostics). */

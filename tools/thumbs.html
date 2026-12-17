@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- Renders the mounting card and carousel images with the app's own scene code (tools/render_thumbs.cjs drives it). -->
+<html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<style>html,body{margin:0;background:transparent}#vp{width:600px;height:600px;position:relative}</style></head>
+<body><div id="vp"></div>
+<script type="module">
+import * as THREE from 'three';
+import { Viewer } from '../js/scene/Viewer.js';
+import { AssetLibrary } from '../js/scene/AssetLibrary.js';
+import { ProductScene } from '../js/scene/ProductScene.js';
+import { resolve, MOUNTINGS } from '../js/config/catalog.js';
+const el = document.getElementById('vp');
+const viewer = new Viewer(el);
+viewer.renderer.setPixelRatio(1);
+viewer.stage.visible = false;                                   // no floor, no ring: a clean cut-out on transparency
+viewer.renderer.shadowMap.enabled = false;
+const scene = new ProductScene(viewer, new AssetLibrary({ resolveUrl: (a) => new URL(a.preview, new URL('../', location.href)).href }));
+/** Render one image: `unit` false = the base alone (cards), true = unit on its base (carousel). Returns a PNG data URL. */
+window.render = async (mounting, { unit, w, h, dir }) => {
+  el.style.width = w + 'px'; el.style.height = h + 'px'; viewer.resize();
+  await scene.apply(resolve({ mounting, hepa: 'h95', carbon: false }));
+  scene.slots.product.object.visible = !!unit;
+  const box = new THREE.Box3(); scene.root.traverse((o) => { if (o.isMesh && o.visible && (unit || !isUnder(o, scene.slots.product.object))) box.expandByObject(o); });
+  const sphere = box.getBoundingSphere(new THREE.Sphere()), size = box.getSize(new THREE.Vector3());
+  const cam = viewer.camera, d = new THREE.Vector3(...dir).normalize();
+  cam.fov = 20; cam.aspect = w / h; cam.updateProjectionMatrix();
+  // fit the box's projected silhouette: step the distance until all 8 corners are inside the frame with a small margin
+  const c = box.getCenter(new THREE.Vector3()); let dist = sphere.radius * 6;
+  const corners = []; for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+  for (let i = 0; i < 60; i++) {
+    cam.position.copy(c).addScaledVector(d, dist); cam.lookAt(c); cam.updateMatrixWorld();
+    const m = Math.max(...corners.map((p) => { const q = p.clone().project(cam); return Math.max(Math.abs(q.x), Math.abs(q.y)); }));
+    dist *= m / 0.9;
+  }
+  viewer.controls.target.copy(c); viewer.controls.update(); cam.lookAt(c);
+  viewer.render();
+  return viewer.renderer.domElement.toDataURL('image/png');
+};
+function isUnder(o, root) { for (let p = o; p; p = p.parent) if (p === root) return true; return false; }
+window.mountings = MOUNTINGS.map((m) => m.id);
+window.ready = true;
+</script></body></html>

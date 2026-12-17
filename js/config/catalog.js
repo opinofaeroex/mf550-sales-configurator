@@ -22,15 +22,19 @@ export const PRODUCT = Object.freeze({
   asset: 'mf550',
 });
 
-/** The six mounting configurations (order = order on screen). `ref` = the supplied reference image (AEROEX_BaseN). */
+/**
+ * The six mounting configurations (order = order on screen). `ref` = the supplied reference image (AEROEX_BaseN);
+ * `kits` = the AEROEX base kit part numbers the mounting is built from (the CAD supplied on 17 Dec 2026). The Floor
+ * Stand and Machine Stand kits have no tray: the Standard base kit bolts on their 10 in pattern (confirmed by AEROEX).
+ */
 export const MOUNTINGS = Object.freeze([
-  { id: 'standard', code: 'STD', label: 'Standard', long: 'Standard Base', ref: 'AEROEX_Base1', asset: 'base-standard', procedure: 'install-standard' },
-  { id: 'pedestal', code: 'PED', label: 'Pedestal', long: 'Pedestal Stand', ref: 'AEROEX_Base2', asset: 'base-pedestal', procedure: 'install-pedestal' },
-  { id: 'offset-pedestal', code: 'OFFPED', label: 'Offset Pedestal', long: 'Offset Pedestal', ref: 'AEROEX_Base3', asset: 'base-offset-pedestal', procedure: 'install-offset-pedestal' },
-  { id: 'side-mount', code: 'SIDE', label: 'Side Mount', long: 'Side Mount', ref: 'AEROEX_Base4', asset: 'base-side-mount', procedure: 'install-side-mount' },
-  { id: 'floor-stand', code: 'FLOOR', label: 'Floor Stand', long: 'Floor Stand', ref: 'AEROEX_Base5', asset: 'base-floor-stand', procedure: 'install-floor-stand' },
-  { id: 'machine-stand', code: 'MACH', label: 'Machine Stand', long: 'Machine Stand', ref: 'AEROEX_Base6', asset: 'base-machine-stand', procedure: 'install-machine-stand' },
-].map((m) => Object.freeze({ ...m, card: `assets/ui/card-${m.id}.png`, image: `assets/ui/product-${m.id}.png` })));
+  { id: 'standard', code: 'STD', label: 'Standard', long: 'Standard Base', ref: 'AEROEX_Base1', kits: ['M05SIK-0011-XC'], asset: 'base-standard', procedure: 'install-standard' },
+  { id: 'pedestal', code: 'PED', label: 'Pedestal', long: 'Pedestal Stand', ref: 'AEROEX_Base2', kits: ['M05SIK-0005-XG'], asset: 'base-pedestal', procedure: 'install-pedestal' },
+  { id: 'offset-pedestal', code: 'OFFPED', label: 'Offset Pedestal', long: 'Offset Pedestal', ref: 'AEROEX_Base3', kits: ['M05SIK-0008-XA'], asset: 'base-offset-pedestal', procedure: 'install-offset-pedestal' },
+  { id: 'side-mount', code: 'SIDE', label: 'Side Mount', long: 'Side Mount', ref: 'AEROEX_Base4', kits: ['M05SIK-0004-XF'], asset: 'base-side-mount', procedure: 'install-side-mount' },
+  { id: 'floor-stand', code: 'FLOOR', label: 'Floor Stand', long: 'Floor Stand', ref: 'AEROEX_Base5', kits: ['M05SIK-0026-XD', 'M05SIK-0011-XC'], asset: 'base-floor-stand', procedure: 'install-floor-stand' },
+  { id: 'machine-stand', code: 'MACH', label: 'Machine Stand', long: 'Machine Stand', ref: 'AEROEX_Base6', kits: ['M05SIK-0163-XC', 'M05SIK-0011-XC'], asset: 'base-machine-stand', procedure: 'install-machine-stand' },
+].map((m) => Object.freeze({ ...m, kits: Object.freeze(m.kits), card: `assets/ui/card-${m.id}.png`, image: `assets/ui/product-${m.id}.png` })));
 
 /** HEPA filtration: one of the two is always selected. */
 export const HEPA = Object.freeze([
@@ -47,10 +51,10 @@ export const CARBON = Object.freeze([
 export const DEFAULT_CONFIG = Object.freeze({ mounting: 'standard', hepa: 'h95', carbon: false });
 
 /**
- * Assets: what each id is, where it comes from and whether it exists yet. `preview` = a public URL usable before the
- * private storage exists (the Mist-Fit 550 model the assembly app already publishes); `storage` = the path in the
- * private bucket (Phase 4). `status: 'pending'` = the file has not been supplied: the app shows "model pending" and
- * never draws a stand-in shape.
+ * Assets: what each id is, where it comes from and whether it exists yet. `preview` = the URL the app loads now
+ * (the Mist-Fit 550 model the assembly app already publishes; the base display meshes in this site, public until the
+ * private storage exists — agreed with AEROEX); `storage` = the path in the private bucket (Phase 4).
+ * `status: 'pending'` = the file has not been supplied: the app shows "model pending" and never draws a stand-in shape.
  */
 const ASSEMBLY_APP = 'https://opinofaeroex.github.io/mf550-assembly/public/';
 export const ASSETS = Object.freeze({
@@ -58,11 +62,26 @@ export const ASSETS = Object.freeze({
     kind: 'product', status: 'available', label: 'Mist-Fit 550 (MF-550-210-B)',
     source: 'MF-550-210-B STEP (AEROEX), converted by the assembly app',
     preview: `${ASSEMBLY_APP}assets/unit/MF-550-210-B_GROUPED_ASSEMBLY.glb`, storage: 'models/mf550/MF-550-210-B.glb',
-    // CAD frame: metres, Y up, front (access door, gauge) facing +X; bottom of the unit body at y = −0.317 m
-    frame: Object.freeze({ units: 'm', up: 'Y', front: '+X', bottomY: -0.317 }),
+    // CAD frame: metres, Y up, front (access door, gauge) facing +X. Measured from the CAD (assembly.json + meshes):
+    //  bottomY  = underside of the Unit Body (the face that stands on a base tray's plate);
+    //  seat     = (x, z) centre of the 8 bottom clip nuts, the unit's only fixing points to a base;
+    //  fixings  = the 8 clip-nut hole centres (screws through the tray's flange slots), for the fit test.
+    frame: Object.freeze({
+      units: 'm', up: 'Y', front: '+X', bottomY: -0.316751, seat: Object.freeze([-0.1905, 0]),
+      fixings: Object.freeze([
+        [0.00455, -0.30166, -0.1016], [0.00455, -0.30166, 0.1016], [-0.38317, -0.30166, -0.1016], [-0.38317, -0.30166, 0.1016],
+        [-0.0889, -0.30166, -0.19382], [-0.0889, -0.30166, 0.19382], [-0.2921, -0.30166, -0.19382], [-0.2921, -0.30166, 0.19382],
+      ].map((p) => Object.freeze(p))),
+    }),
   }),
+  // bases: display meshes made from the AEROEX kit STEP files by pipeline/convert_base.py. GLB frame: metres, Y up,
+  // origin = the seat (top face of the tray plate, centre of its flange-slot pattern), unit front towards +Z.
+  // `manifest` = parts, bounds, measured tray slots and stand joints (data/bases/<id>.json).
   ...Object.fromEntries(MOUNTINGS.map((m) => [m.asset, Object.freeze({
-    kind: 'base', status: 'pending', label: `${m.label} base`, source: 'CAD file to be supplied by AEROEX', preview: null, storage: `models/bases/${m.id}.glb`,
+    kind: 'base', status: 'available', label: `${m.label} base`, kits: m.kits,
+    source: `${m.kits.join(' + ')} STEP (AEROEX, SolidWorks 2022), converted by pipeline/convert_base.py`,
+    preview: `assets/models/bases/${m.id}.glb`, manifest: `data/bases/${m.id}.json`, storage: `models/bases/${m.id}.glb`,
+    frame: Object.freeze({ units: 'm', up: 'Y', origin: 'seat', front: '+Z' }),
   })])),
   'hepa-95': Object.freeze({ kind: 'hepa', status: 'pending', label: 'HEPA element 95%', source: 'Model or drawing to be supplied by AEROEX', preview: null, storage: 'models/filters/hepa-95.glb' }),
   'hepa-99': Object.freeze({ kind: 'hepa', status: 'pending', label: 'HEPA element 99%', source: 'Model or drawing to be supplied by AEROEX', preview: null, storage: 'models/filters/hepa-99.glb' }),
@@ -119,7 +138,7 @@ export function resolve(c) {
   return {
     key: configKey(c),
     selection: { mounting: m.id, hepa: h.id, carbon: !!c.carbon },
-    labels: { mounting: m.label, mountingLong: m.long, hepa: `HEPA ${h.label}`, carbon: c.carbon ? 'Included' : 'Not included' },
+    labels: { mounting: m.label, mountingLong: m.long, kits: m.kits.join(' + '), hepa: `HEPA ${h.label}`, carbon: c.carbon ? 'Included' : 'Not included' },
     slots: { product: slot(PRODUCT.asset), base: slot(m.asset), hepa: slot(h.asset), carbon: slot(k.asset) },
     procedure: m.procedure,
     pending: [m.asset, h.asset, k.asset].filter((a) => a && ASSETS[a].status !== 'available'),

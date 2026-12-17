@@ -1,12 +1,16 @@
 node_modules/
-# engineering models and renders never go into this public repository: they live in the private storage bucket
-*.glb
-*.gltf
+# engineering CAD never goes into this public repository
 *.step
+*.STEP
 *.stp
+*.STP
 *.usdz
 *.mp4
 *.webm
 private/
 .env
 .env.*
+# 3D models: kept out, except the base display meshes (public until the private storage exists — agreed with AEROEX)
+*.glb
+*.gltf
+!assets/models/bases/*.glb

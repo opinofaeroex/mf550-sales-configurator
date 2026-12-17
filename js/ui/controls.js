@@ -21,7 +21,7 @@ export function mountingSelector(el, store, { variant }) {
     img.src = variant === 'carousel' ? m.image : m.card; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
     const label = document.createElement('span'); label.textContent = variant === 'carousel' ? m.long : m.label;
     b.append(img, label);
-    b.title = `${m.long} — reference image ${m.ref}`;
+    b.title = `${m.long} — AEROEX kit ${m.kits.join(' + ')}`;
     b.addEventListener('click', () => store.set({ mounting: m.id }));
     b.addEventListener('keydown', (e) => {                         // radiogroup keys: arrows move the selection
       const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -86,10 +86,12 @@ export function productPanel() {
 }
 
 /** Configuration summary, key and the list of assets still to be supplied — always the store's current view. */
-export function summaryPanel(store, toast) {
+export function summaryPanel(store, toast, onChange = () => {}) {
   const $ = (id) => document.getElementById(id);
   store.subscribe((v) => {
-    $('sum-mounting').textContent = v.labels.mounting;
+    const kits = document.createElement('small'); kits.id = 'sum-kits'; kits.textContent = v.labels.kits;
+    kits.title = 'AEROEX base kit part number(s)';
+    $('sum-mounting').replaceChildren(v.labels.mounting, kits);
     $('sum-hepa').textContent = v.labels.hepa.replace('HEPA ', '');
     $('sum-carbon').textContent = v.labels.carbon;
     $('sum-key').textContent = v.key;
@@ -99,6 +101,7 @@ export function summaryPanel(store, toast) {
     const vp = $('vp-pending'); vp.hidden = !pend.length;
     vp.innerHTML = '';
     if (pend.length) { const b = document.createElement('b'); b.textContent = 'Not shown in 3D yet: '; vp.append(b, `${pend.join(' · ')} (CAD pending)`); }
+    onChange();                                                    // the panel's height may have changed: re-fit the layout
   });
   $('btn-copy-key').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(store.key); toast(`Copied ${store.key}`); } catch { toast(store.key); }

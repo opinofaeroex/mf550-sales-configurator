@@ -1,11 +1,13 @@
+import * as THREE from 'three';
 import { ConfigStore } from './config/ConfigStore.js';
 import { allConfigurations, configKey, parseKey, resolve, ASSETS } from './config/catalog.js';
 import { Viewer } from './scene/Viewer.js';
 import { AssetLibrary } from './scene/AssetLibrary.js';
 import { ProductScene } from './scene/ProductScene.js';
 import { mountingSelector, optionGroup, productPanel, summaryPanel, makeToast } from './ui/controls.js';
+import { autoFit, fitLayout } from './ui/fit.js';
 
-export const VERSION = '0.2.0';   // Phase 2: configurator foundation
+export const VERSION = '0.3.0';   // Phase 2b: base models from the AEROEX kit CAD; layout fits the window
 
 const $ = (id) => document.getElementById(id);
 const toast = makeToast();
@@ -19,7 +21,8 @@ mountingSelector($('mount-top'), store, { variant: 'cards' });
 mountingSelector($('car-track'), store, { variant: 'carousel' });
 optionGroup($('opt-hepa'), store, 'hepa');
 optionGroup($('opt-carbon'), store, 'carbon');
-summaryPanel(store, toast);
+const refit = autoFit();                                        // scale the desktop layout to the window
+summaryPanel(store, toast, refit);
 
 // the 3D scene follows the store (only the slots that changed are swapped; the camera stays where it is)
 const loading = $('vp-loading');
@@ -42,4 +45,4 @@ $('car-next').addEventListener('click', () => step(1));
 for (const b of document.querySelectorAll('[data-phase]')) b.title = `Available from Phase ${b.dataset.phase}`;
 
 // diagnostics and test hooks (no secrets here: the page holds none)
-window.app = { VERSION, store, viewer, library, product, catalog: { allConfigurations, configKey, parseKey, resolve, ASSETS } };
+window.app = { VERSION, THREE, store, viewer, library, product, fitLayout, catalog: { allConfigurations, configKey, parseKey, resolve, ASSETS } };
