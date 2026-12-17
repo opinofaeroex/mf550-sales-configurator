@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mist-Fit 550 · AEROEX Technologies</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="assets/brand/favicon-32.png" sizes="32x32">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/present.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+  <script type="module" src="js/present.js"></script>
+</head>
+<body class="present">
+  <header class="topbar">
+    <span class="brand" aria-label="AEROEX Technologies">
+      <img class="brand-symbol" src="assets/brand/aeroex-symbol.png" alt="" width="34" height="34">
+      <span class="brand-words"><span class="brand-name">AEROEX</span><span class="brand-sub">Technologies</span></span>
+    </span>
+    <span class="app-name">Mist-Fit 550 <span id="p-for">Presentation</span></span>
+  </header>
+
+  <main class="p-main" id="p-main" hidden>
+    <section class="viewport p-view" id="viewport" aria-label="3D view of the Mist-Fit 550 configuration">
+      <div class="vp-tools">
+        <button class="vp-btn" id="btn-view-reset" type="button" title="Reset view" aria-label="Reset view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
+        <button class="vp-btn" id="btn-filter-view" type="button" title="Show the HEPA filter inside the unit" aria-label="Show the HEPA filter inside the unit" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" stroke-dasharray="3 2"/><path d="M8 9h8M8 12h8M8 15h8"/></svg></button>
+      </div>
+      <div class="vp-hint">Drag to rotate · scroll to zoom · right-drag to pan</div>
+      <div class="inst-card" id="inst-card" hidden aria-live="polite"><div class="inst-kicker" id="inst-kicker"></div><b class="inst-title" id="inst-title"></b><p class="inst-text" id="inst-text"></p><p class="inst-note" id="inst-note"></p></div>
+      <div class="inst-bar" id="inst-bar" hidden>
+        <button class="inst-btn" id="inst-prev" type="button" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <ol class="inst-steps" id="inst-steps"></ol>
+        <button class="inst-btn" id="inst-next" type="button" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="inst-btn inst-play" id="inst-play" type="button">Play</button>
+        <label class="inst-toggle"><input type="checkbox" id="inst-explode"> Exploded</label>
+      </div>
+      <div class="vp-loading" id="vp-loading" role="status"><span class="spinner" aria-hidden="true"></span><span id="vp-loading-text">Loading the 3D model…</span></div>
+    </section>
+
+    <aside class="panel p-info" aria-label="Configuration">
+      <p class="p-kicker">Your configuration</p>
+      <h1 class="info-title">Mist-Fit 550</h1>
+      <p class="info-desc" id="info-desc"></p>
+      <dl class="sum-list" id="p-spec">
+        <div><dt>Mounting</dt><dd id="sum-mounting"></dd></div>
+        <div><dt>HEPA Filter</dt><dd id="sum-hepa"></dd></div>
+        <div><dt>Carbon Filter</dt><dd id="sum-carbon"></dd></div>
+      </dl>
+      <div class="sum-key"><span>Configuration ID</span><code id="sum-key"></code></div>
+      <p class="sum-pending" id="sum-pending" hidden></p>
+      <div class="p-actions">
+        <button class="btn" id="btn-install" type="button" aria-pressed="false">View Installation</button>
+        <button class="btn" id="btn-video" type="button" disabled>Watch Video</button>
+        <button class="btn" id="btn-ar" type="button" disabled>View in AR</button>
+        <button class="btn btn-primary" id="btn-quote" type="button">Request a Quote</button>
+      </div>
+      <div class="p-contact" id="p-contact"></div>
+      <p class="p-expiry" id="p-expiry"></p>
+    </aside>
+  </main>
+
+  <section class="p-message" id="p-message" hidden role="alert">
+    <h1 id="p-msg-title">Loading your presentation…</h1>
+    <p id="p-msg-text"></p>
+  </section>
+
+  <div class="ar-overlay" id="ar-overlay" hidden><button class="btn btn-primary" type="button" onclick="document.dispatchEvent(new Event('ar-exit'))">Exit AR</button><p>Point at the floor, tap to place the Mist-Fit 550 (real size).</p></div>
+  <dialog class="dlg" id="dlg" aria-labelledby="dlg-title">
+    <div class="dlg-head"><h2 id="dlg-title"></h2><button class="btn-icon" type="button" aria-label="Close" onclick="this.closest('dialog').close()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlg-body" id="dlg-body"></div>
+    <div class="dlg-actions" id="dlg-actions"></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

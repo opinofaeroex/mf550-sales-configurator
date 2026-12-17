@@ -54,7 +54,8 @@ export const DEFAULT_CONFIG = Object.freeze({ mounting: 'standard', hepa: 'h95',
  * Assets: what each id is, where it comes from and whether it exists yet. `preview` = the URL the app loads now
  * (the Mist-Fit 550 model the assembly app already publishes; the base display meshes in this site, public until the
  * private storage exists — agreed with AEROEX); `storage` = the path in the private bucket (Phase 4).
- * `status: 'pending'` = the file has not been supplied: the app shows "model pending" and never draws a stand-in shape.
+ * `status: 'pending'` = the file has not been supplied: the app shows "model pending" and never draws a stand-in shape;
+ * `status: 'in-product'` = the part is already in the Mist-Fit 550 model (shown from there, never loaded twice).
  */
 const ASSEMBLY_APP = 'https://opinofaeroex.github.io/mf550-assembly/public/';
 export const ASSETS = Object.freeze({
@@ -74,6 +75,13 @@ export const ASSETS = Object.freeze({
       ].map((p) => Object.freeze(p))),
     }),
   }),
+  // the demonstration CNC lathe of the installation view (Phase 3): the supplied look-alike of a DN Solutions PUMA
+  // TT1800SY with demonstration openings and hoses per mounting (pipeline/cnc_demo.py); `data` = placements + checks.
+  cnc: Object.freeze({
+    kind: 'machine', status: 'available', label: 'CNC lathe — demonstration model (PUMA TT1800SY envelope)',
+    source: 'CNC_Lathe_TT1800SY_NoBracket STEP (supplied by AEROEX), adapted by pipeline/cnc_demo.py',
+    preview: 'assets/models/cnc/tt1800sy-demo.glb', data: 'data/installation/tt1800sy-demo.json', storage: 'models/cnc/tt1800sy-demo.glb',
+  }),
   // bases: display meshes made from the AEROEX kit STEP files by pipeline/convert_base.py. GLB frame: metres, Y up,
   // origin = the seat (top face of the tray plate, centre of its flange-slot pattern), unit front towards +Z.
   // `manifest` = parts, bounds, measured tray slots and stand joints (data/bases/<id>.json).
@@ -83,8 +91,14 @@ export const ASSETS = Object.freeze({
     preview: `assets/models/bases/${m.id}.glb`, manifest: `data/bases/${m.id}.json`, storage: `models/bases/${m.id}.glb`,
     frame: Object.freeze({ units: 'm', up: 'Y', origin: 'seat', front: '+Z' }),
   })])),
-  'hepa-95': Object.freeze({ kind: 'hepa', status: 'pending', label: 'HEPA element 95%', source: 'Model or drawing to be supplied by AEROEX', preview: null, storage: 'models/filters/hepa-95.glb' }),
-  'hepa-99': Object.freeze({ kind: 'hepa', status: 'pending', label: 'HEPA element 99%', source: 'Model or drawing to be supplied by AEROEX', preview: null, storage: 'models/filters/hepa-99.glb' }),
+  // HEPA: the 95 % and 99 % elements have the same geometry; only the media grade differs (AEROEX, 17 Dec 2026). The
+  // element is part of the Mist-Fit 550 CAD at its real position (HepaFilter: Pleated Filter Element 70.2 in housing
+  // 70.1 / 70.3, gasket 70.14), so it is shown from the unit model — never drawn twice. `nodes` = its GLB nodes.
+  ...Object.fromEntries(['95', '99'].map((g) => [`hepa-${g}`, Object.freeze({
+    kind: 'hepa', status: 'in-product', label: `HEPA element ${g}%`, grade: `${g} %`,
+    source: 'Pleated Filter Element 70.2 in the MF-550-210-B CAD (same element for 95 % and 99 %, media grade differs)',
+    preview: null, storage: null, nodes: Object.freeze(['n64', 'n52', 'n53', 'n65']), element: 'n64',
+  })])),
   'carbon-unit': Object.freeze({ kind: 'carbon', status: 'pending', label: 'Carbon Filter Unit', source: 'Model and mounting position to be supplied by AEROEX', preview: null, storage: 'models/filters/carbon-unit.glb' }),
 });
 
@@ -141,6 +155,6 @@ export function resolve(c) {
     labels: { mounting: m.label, mountingLong: m.long, kits: m.kits.join(' + '), hepa: `HEPA ${h.label}`, carbon: c.carbon ? 'Included' : 'Not included' },
     slots: { product: slot(PRODUCT.asset), base: slot(m.asset), hepa: slot(h.asset), carbon: slot(k.asset) },
     procedure: m.procedure,
-    pending: [m.asset, h.asset, k.asset].filter((a) => a && ASSETS[a].status !== 'available'),
+    pending: [m.asset, h.asset, k.asset].filter((a) => a && !['available', 'in-product'].includes(ASSETS[a].status)),
   };
 }

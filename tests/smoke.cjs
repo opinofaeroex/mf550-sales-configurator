@@ -122,6 +122,55 @@ async function openPage(browser, viewport, hash = '') {
         `${f.m} (${f.kits}): base on the floor, unit standing on the tray plate (${(f.seatOnBase * 1000).toFixed(2)} mm), its 8 clip-nut holes in the 8 flange slots (≤ ${(f.across * 1000).toFixed(2)} mm off centre, within the slot height), nothing through the flanges (clip nuts reach ${f.reachMm.toFixed(2)} mm past the inner face, flange 1.5 mm)${f.joint !== null ? `, Standard kit on the stand's 10 in bolt pattern (${f.joint} mm)` : ''}`);
     }
 
+    console.log('\n[2c] HEPA element from the unit CAD');
+    const hp = await page.evaluate(async () => {
+      const a = app, $ = (q) => document.querySelector(q);
+      a.store.set({ mounting: 'standard', hepa: 'h95', carbon: false }); await a.product.ready;
+      const meshes = a.product.partMeshes(['n64']).length, h0 = a.product.highlights || 0, loads = a.library.loads;
+      $('#opt-hepa [data-value="h99"]').click(); await a.product.ready;
+      const hl = (a.product.highlights || 0) - h0, slot = a.product.inspect().slots.hepa;
+      $('#btn-filter-view').click();
+      let xray = 0, solid = 0; a.product.slots.product.object.traverse((m) => { if (m.isMesh) { if (m.material.transparent && m.material.opacity < 0.5) xray++; else solid++; } });
+      $('#btn-filter-view').click();
+      let back = 0; a.product.slots.product.object.traverse((m) => { if (m.isMesh && m.material.transparent && m.material.opacity < 0.5) back++; });
+      const notes = [...document.querySelectorAll('#opt-hepa .opt-note')].map((n) => n.textContent);
+      a.store.set({ carbon: true }); await a.product.ready;
+      const pendC = a.store.view.pending.join(), badge = !document.getElementById('vp-pending').hidden;
+      a.store.reset(); await a.product.ready;
+      return { meshes, hl, slot, loads: a.library.loads - loads, xray, solid, back, notes, pendC, badge, pend0: a.store.view.pending.length };
+    });
+    check(hp.meshes > 0 && hp.slot === null && hp.loads === 0 && hp.hl === 1 && hp.notes.every((n) => /Shown in 3D/.test(n)) && hp.pend0 === 0,
+      `HEPA 95 % and 99 % use the element already in the unit CAD (Pleated Filter Element 70.2, ${hp.meshes} mesh): no extra model, no duplicate, no load; changing the grade highlights it`);
+    check(hp.xray > 100 && hp.solid >= 1 && hp.back === 0, `filter view: the unit shell turns translucent (${hp.xray} parts) and the HEPA element stays solid; switching it off restores every material`);
+    check(hp.pendC === 'carbon-unit' && hp.badge, 'Carbon Filter Unit "Yes": its CAD is still pending — named in the summary and over the 3D view, nothing drawn in its place');
+
+    console.log('\n[5] installation view (demonstration machine)');
+    await page.click('#btn-install');
+    await page.waitForFunction(() => app.install.active, null, { timeout: 120000 });
+    const iv = await page.evaluate(async () => {
+      const a = app, out = [], data = a.install.data;
+      for (const m of ['standard', 'pedestal', 'offset-pedestal', 'side-mount', 'floor-stand', 'machine-stand']) {
+        a.store.set({ mounting: m }); await a.product.ready; await a.install.go(4, { animate: false });
+        const d = data.mountings[m], b = a.product.slots.base.object, u = a.product.slots.product.object;
+        b.updateMatrixWorld(true);
+        const seat = new a.THREE.Vector3().setFromMatrixPosition(b.matrixWorld), ub = new a.THREE.Box3().setFromObject(u);
+        const vis = (n) => { const o = a.install.machine.getObjectByName(n); return !!o && o.visible; };
+        const variantsOk = d.adaptedParts.every((p) => vis(`${p}__${m}`) && !vis(p)) && Object.keys(data.mountings).filter((x) => x !== m).every((x) => !vis(`Roof_Cover__${x}`) && !vis(`Main_Enclosure__${x}`));
+        const hoseOk = !!d.hose === vis(`DEMO_Hose__${m}`);
+        await a.install.go(0, { animate: false }); const s0 = !b.visible && !u.visible && !vis(`Main_Enclosure__${m}`);
+        await a.install.go(1, { animate: false }); const s1 = a.install.ring.visible && !b.visible;
+        await a.install.go(2, { animate: false }); const s2 = b.visible && !u.visible;
+        await a.install.go(3, { animate: false }); const s3 = b.visible && u.visible;
+        out.push({ m, seatErr: seat.distanceTo(new a.THREE.Vector3(...d.seat)), unitOnSeat: Math.abs(ub.min.y - d.seat[1]), variantsOk, hoseOk, steps: s0 && s1 && s2 && s3, ok: d.checks.ok, text: document.getElementById('inst-text').textContent.length > 20 });
+      }
+      a.install.setExploded(true); const ex = a.product.slots.product.object.position.y; a.install.setExploded(false); const ex0 = a.product.slots.product.object.position.y;
+      document.getElementById('btn-install').click();
+      return { out, exploded: ex - ex0, back: !a.install.active && a.product.root.position.length() === 0 && document.getElementById('inst-card').hidden };
+    });
+    for (const x of iv.out) check(x.seatErr < 1e-4 && x.unitOnSeat < 5e-4 && x.variantsOk && x.hoseOk && x.steps && x.ok && x.text,
+      `installation ${x.m}: product on its demonstration seat (${(x.seatErr * 1000).toFixed(2)} mm), unit on the tray, the machine's adapted parts and ${x.m === 'floor-stand' || x.m === 'machine-stand' ? 'hose' : 'no hose'} shown, 5 steps (machine → location → base → unit → installed); pipeline check: no part intersects the machine`);
+    check(iv.exploded > 0.2 && iv.back, 'exploded view lifts the unit; Back to Product View restores the product scene');
+
     console.log('\n[3] selectors, keyboard, reset, address');
     const s = await page.evaluate(async () => {
       const a = app, $ = (q) => document.querySelector(q), out = {};
@@ -134,13 +183,15 @@ async function openPage(browser, viewport, hash = '') {
       t.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
       out.key = a.store.view.selection.mounting; out.focus = document.activeElement.dataset.mounting;
       a.store.set({ hepa: 'h99', carbon: true }); $('#btn-reset').click(); out.reset = a.store.key;
-      out.disabled = ['btn-quote', 'btn-install', 'btn-ar', 'btn-video', 'btn-save'].every((id) => document.getElementById(id).disabled && /Phase/.test(document.getElementById(id).title));
+      const B = (id) => document.getElementById(id);
+      out.disabled = ['btn-quote', 'btn-save', 'btn-saved'].every((id) => B(id).disabled && /backend/i.test(B(id).title)) && /backend not connected/i.test(B('session-chip').textContent)
+        && !B('btn-install').disabled && !B('btn-video').disabled && !B('btn-ar').disabled;
       return out;
     });
     check(s.carToTop && s.next === 'machine-stand' && s.wrap === 'standard' && s.prev === 'machine-stand',
       'the bottom carousel and the top cards are one selection: a carousel card selects the top card too; the arrows step through the six mountings and wrap around');
     check(s.key === 'offset-pedestal' && s.focus === 'offset-pedestal' && s.reset === 'MF550-STD-H95-C0' && s.disabled,
-      'arrow keys move the mounting selection (radio group); Reset Configuration returns to MF550-STD-H95-C0; quote, installation, AR, video and save stay disabled with their phase named');
+      'arrow keys move the mounting selection (radio group); Reset Configuration returns to MF550-STD-H95-C0; without the backend, Save / Quote / Saved are disabled and say why; installation, video and AR are available');
     check(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors.slice(0, 3)) : ''}`);
     await page.close();
 

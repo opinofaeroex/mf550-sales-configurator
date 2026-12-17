@@ -37,6 +37,10 @@ export class ProductScene {
         if (s === 'base') baseChanged = true;
       }
       this.layout({ reframe: baseChanged });
+      const hepa = view.selection.hepa;
+      if (this.lastHepa && this.lastHepa !== hepa) this.highlight(view.slots.hepa);   // show which element the option is
+      this.lastHepa = hepa;
+      if (this.filterView) this.setFilterView(true);
       this.viewer.requestRender();
     })();
     return this.ready;
@@ -52,9 +56,9 @@ export class ProductScene {
     const p = this.slots.product.object, b = this.slots.base.object;
     const seat = new THREE.Vector3();
     if (b) {
-      b.position.set(0, 0, 0); b.updateMatrixWorld(true);
-      const bb = new THREE.Box3().setFromObject(b);
-      b.position.set(0, -bb.min.y, 0);
+      b.position.set(0, 0, 0); this.root.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(b);                // world box; the root is only ever translated
+      b.position.set(0, -(bb.min.y - this.root.position.y), 0);
       seat.copy(b.position);
     }
     if (p) {
@@ -64,11 +68,52 @@ export class ProductScene {
       p.position.copy(seat).sub(cadSeat);
     }
     this.root.updateMatrixWorld(true);
+    if (this.installMode) { if (this.onLayout) this.onLayout(); return; }   // the installation view places the group
     const box = new THREE.Box3().setFromObject(this.root);
     if (box.isEmpty()) return;
     this.viewer.fitStage(box);
     if (!this.framed) { this.viewer.frameBox(box, { animate: false }); this.framed = true; }
     else if (reframe) this.viewer.frameBox(box, { animate: true, keepDirection: true });
+  }
+
+  /** The unit's meshes under the given GLB node names (parts that are in the unit CAD, e.g. the HEPA element). */
+  partMeshes(names) {
+    const p = this.slots.product.object, out = []; if (!p) return out;
+    for (const n of names) { const o = p.getObjectByName(n); if (o) o.traverse((m) => { if (m.isMesh) out.push(m); }); }
+    return out;
+  }
+
+  /** Briefly light up a part that lives in the unit model (the HEPA element when its option changes). */
+  highlight(slot, { ms = 1800 } = {}) {
+    if (!slot || slot.status !== 'in-product') return;
+    const meshes = this.partMeshes([slot.element]); if (!meshes.length) return;
+    for (const m of meshes) if (!m.userData.ownMaterial) { m.material = m.material.clone(); m.userData.ownMaterial = true; }
+    const t0 = performance.now(), id = (this.hlId = (this.hlId || 0) + 1);
+    this.highlights = (this.highlights || 0) + 1;
+    const step = (now) => {
+      if (id !== this.hlId) return;
+      const u = Math.min(1, (now - t0) / ms), k = Math.sin(u * Math.PI) ** 2;
+      for (const m of meshes) { m.material.emissive.setRGB(0.18 * k, 0.5 * k, 1.0 * k); }
+      this.viewer.requestRender();
+      if (u < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** Filter view: the unit's shell goes translucent so the HEPA element (in the unit CAD) is seen in place. */
+  setFilterView(on) {
+    this.filterView = on;
+    const p = this.slots.product.object; if (!p) return;
+    const hepa = ASSETS['hepa-95'], keep = new Set(this.partMeshes([hepa.element, 'n65']));   // element + gasket solid
+    const housing = new Set(this.partMeshes(hepa.nodes.filter((n) => n !== hepa.element && n !== 'n65')));
+    p.traverse((m) => {
+      if (!m.isMesh || keep.has(m)) return;
+      if (on) {
+        if (!m.userData.xray) { m.userData.solid = m.material; m.userData.xray = Object.assign(m.material.clone(), { transparent: true, opacity: housing.has(m) ? 0.32 : 0.14, depthWrite: false }); }
+        m.material = m.userData.xray; m.castShadow = false;
+      } else if (m.userData.solid) { m.material = m.userData.solid; m.castShadow = true; }
+    });
+    this.viewer.requestRender();
   }
 
   /** World positions of the unit's 8 fixing holes (tests: each must sit in a tray flange slot). */

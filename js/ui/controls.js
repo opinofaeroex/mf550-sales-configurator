@@ -55,7 +55,9 @@ export function optionGroup(el, store, field) {
     input.addEventListener('change', () => store.set({ [field]: field === 'carbon' ? o.id === true : o.id }));
     const dot = document.createElement('span'); dot.className = 'opt-dot'; dot.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span'); text.textContent = o.label;
-    if (o.asset && ASSETS[o.asset].status !== 'available') {
+    if (o.asset && ASSETS[o.asset].status === 'in-product') {
+      const n = document.createElement('small'); n.className = 'opt-note is-ok'; n.textContent = 'Shown in 3D · same element, media grade'; text.append(n);
+    } else if (o.asset && ASSETS[o.asset].status !== 'available') {
       const n = document.createElement('small'); n.className = 'opt-note'; n.textContent = '3D model pending'; text.append(n);
     }
     lab.append(input, dot, text);

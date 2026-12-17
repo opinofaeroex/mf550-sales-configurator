@@ -6,8 +6,13 @@ import { AssetLibrary } from './scene/AssetLibrary.js';
 import { ProductScene } from './scene/ProductScene.js';
 import { mountingSelector, optionGroup, productPanel, summaryPanel, makeToast } from './ui/controls.js';
 import { autoFit, fitLayout } from './ui/fit.js';
+import { InstallationView } from './install/InstallationView.js';
+import { installationPanel } from './ui/installation.js';
+import { Session } from './backend/session.js';
+import { backendUi } from './ui/backendUi.js';
+import { mediaUi } from './ui/media.js';
 
-export const VERSION = '0.3.0';   // Phase 2b: base models from the AEROEX kit CAD; layout fits the window
+export const VERSION = '0.4.0';   // Phases 2C–6: HEPA in the CAD, installation viewer, backend (Supabase), video and AR, customer page
 
 const $ = (id) => document.getElementById(id);
 const toast = makeToast();
@@ -36,13 +41,29 @@ store.subscribe((view) => {
 
 $('btn-reset').addEventListener('click', () => { if (store.reset()) toast('Configuration reset to the default'); });
 $('btn-view-reset').addEventListener('click', () => viewer.resetCamera(true));
+$('btn-filter-view').addEventListener('click', (e) => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', String(on)); product.setFilterView(on);
+});
 const step = (d) => {
   const ids = [...$('car-track').children].map((c) => c.dataset.mounting), i = ids.indexOf(store.view.selection.mounting);
   store.set({ mounting: ids[(i + d + ids.length) % ids.length] });
 };
 $('car-prev').addEventListener('click', () => step(-1));
 $('car-next').addEventListener('click', () => step(1));
-for (const b of document.querySelectorAll('[data-phase]')) b.title = `Available from Phase ${b.dataset.phase}`;
+
+// installation view (Phase 3): the configured unit on the demonstration CNC lathe
+const install = new InstallationView({ viewer, product, library, store });
+installationPanel(install, store, toast, refit);
+
+// backend (Phase 4): Google sign-in for @aeroex.com, save, quotes, 7-day customer links — inert until configured
+const session = new Session();
+const backend = backendUi({ session, store, toast, appVersion: VERSION, refit });
+session.init().catch((e) => console.error('[backend]', e));
+
+// video and AR (Phase 5)
+mediaUi({ store, library, viewer, product, toast });
+document.addEventListener('ar-exit', () => { const s = viewer.renderer.xr.getSession && viewer.renderer.xr.getSession(); if (s) s.end(); });
 
 // diagnostics and test hooks (no secrets here: the page holds none)
-window.app = { VERSION, THREE, store, viewer, library, product, fitLayout, catalog: { allConfigurations, configKey, parseKey, resolve, ASSETS } };
+window.app = { VERSION, THREE, store, viewer, library, product, install, session, backend, fitLayout, catalog: { allConfigurations, configKey, parseKey, resolve, ASSETS } };

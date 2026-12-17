@@ -14,3 +14,5 @@ private/
 *.glb
 *.gltf
 !assets/models/bases/*.glb
+# the simplified demonstration CNC lathe of the installation view (73 KB display mesh, same agreement)
+!assets/models/cnc/tt1800sy-demo.glb

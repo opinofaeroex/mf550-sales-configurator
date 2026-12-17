@@ -54,14 +54,20 @@ export class Viewer {
 
     this.home = { position: new THREE.Vector3(2.6, 1.55, 3.3), target: new THREE.Vector3(0, 0.4, 0) };
     this.frames = 0; this.needs = true;
-    new ResizeObserver(() => this.resize()).observe(container);
+    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(container);
     this.resize();
     this.resetCamera(false);
-    const loop = () => { requestAnimationFrame(loop); if (this.controls.update() || this.needs) this.render(); };
+    const loop = () => { if (this.disposed) return; requestAnimationFrame(loop); if (this.xrActive) return; if (this.controls.update() || this.needs) this.render(); };
     loop();
   }
 
   requestRender() { this.needs = true; }
+
+  /** Stop and free an extra viewer (the video renderer). */
+  dispose() {
+    this.disposed = true; this.ro.disconnect(); this.controls.dispose();
+    this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+  }
 
   render() {
     this.needs = false;

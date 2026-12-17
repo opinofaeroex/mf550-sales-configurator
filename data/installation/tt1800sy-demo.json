@@ -1,0 +1,318 @@
+{
+ "machine": {
+  "model": "CNC_Lathe_TT1800SY_NoBracket (look-alike of DN Solutions PUMA TT1800SY)",
+  "roofY": 2.08,
+  "published": {
+   "lengthMm": 3905,
+   "widthMm": "2070-2250",
+   "heightMm": 2080,
+   "source": "DN Solutions / dealer data sheets"
+  },
+  "modelEnvelopeMm": {
+   "length": 3905,
+   "depth": 2165,
+   "roof": 2080,
+   "signalTower": 2325
+  }
+ },
+ "note": "Demonstration installations: openings, hoses and positions are not taken from an AEROEX installation drawing.",
+ "mountings": {
+  "standard": {
+   "seat": [
+    1.85,
+    2.0816,
+    -0.7
+   ],
+   "yawDeg": 0,
+   "surface": "roof",
+   "why": "Tray bolted on the roof above the work zone; its 4 in collar drops into a roof opening.",
+   "opening": {
+    "surface": "roof",
+    "centre": [
+     1.85,
+     2.08,
+     -0.7
+    ],
+    "diameterMm": 109.6
+   },
+   "adaptedParts": [
+    "Main_Enclosure",
+    "Roof_Cover"
+   ],
+   "hose": null,
+   "hoseDiameterMm": null,
+   "baseBounds": {
+    "min": [
+     1.6547,
+     2.042,
+     -0.8953
+    ],
+    "max": [
+     2.0453,
+     2.1087,
+     -0.5047
+    ]
+   },
+   "checks": {
+    "pairsWithOverlap": [],
+    "ok": true
+   }
+  },
+  "pedestal": {
+   "seat": [
+    1.85,
+    2.2865,
+    -0.7
+   ],
+   "yawDeg": 0,
+   "surface": "roof",
+   "why": "Pedestal foot bolted on the roof over a 6 in opening (the foot plate opening, M05SUB-0058-XB).",
+   "opening": {
+    "surface": "roof",
+    "centre": [
+     1.85,
+     2.08,
+     -0.7
+    ],
+    "diameterMm": 152.4
+   },
+   "adaptedParts": [
+    "Main_Enclosure",
+    "Roof_Cover"
+   ],
+   "hose": null,
+   "hoseDiameterMm": null,
+   "baseBounds": {
+    "min": [
+     1.6547,
+     2.0801,
+     -0.8953
+    ],
+    "max": [
+     2.0453,
+     2.3136,
+     -0.5047
+    ]
+   },
+   "checks": {
+    "pairsWithOverlap": [],
+    "ok": true
+   }
+  },
+  "offset-pedestal": {
+   "seat": [
+    2.2,
+    2.2857,
+    -0.3
+   ],
+   "yawDeg": 0,
+   "surface": "roof",
+   "why": "Foot over an opening near the front edge; the unit sits offset towards the back of the roof (8 in foot opening, M10SUB-0058-XA).",
+   "opening": {
+    "surface": "roof",
+    "centre": [
+     2.276,
+     2.08,
+     -0.224
+    ],
+    "diameterMm": 203.2
+   },
+   "adaptedParts": [
+    "Main_Enclosure",
+    "Roof_Cover"
+   ],
+   "hose": null,
+   "hoseDiameterMm": null,
+   "baseBounds": {
+    "min": [
+     2.0047,
+     2.0801,
+     -0.4953
+    ],
+    "max": [
+     2.4101,
+     2.3128,
+     -0.0899
+    ]
+   },
+   "checks": {
+    "pairsWithOverlap": [],
+    "ok": true
+   }
+  },
+  "side-mount": {
+   "seat": [
+    3.57,
+    2.05,
+    -0.6
+   ],
+   "yawDeg": 0,
+   "surface": "wall+x",
+   "why": "Wall plate bolted to the right end wall above the chip conveyor; its 6 in opening (M05SUB-0059-XF) lines up with a wall opening.",
+   "opening": {
+    "surface": "right end wall",
+    "centre": [
+     3.35,
+     1.826,
+     -0.6
+    ],
+    "diameterMm": 152.4
+   },
+   "adaptedParts": [
+    "Main_Enclosure"
+   ],
+   "hose": null,
+   "hoseDiameterMm": null,
+   "baseBounds": {
+    "min": [
+     3.3501,
+     1.7175,
+     -0.7953
+    ],
+    "max": [
+     3.7653,
+     2.0771,
+     -0.4047
+    ]
+   },
+   "checks": {
+    "pairsWithOverlap": [],
+    "ok": true
+   }
+  },
+  "floor-stand": {
+   "seat": [
+    -0.55,
+    1.5256,
+    -0.95
+   ],
+   "yawDeg": 0,
+   "surface": "floor",
+   "why": "Stand on the floor at the left end of the machine; a 4 in hose joins the collar to an opening in the left end wall.",
+   "opening": {
+    "surface": "left end wall",
+    "centre": [
+     -0.015,
+     1.47,
+     -0.62
+    ],
+    "diameterMm": 109.6
+   },
+   "adaptedParts": [
+    "Left_End_Cover",
+    "Main_Enclosure"
+   ],
+   "hose": [
+    [
+     -0.55,
+     1.484,
+     -0.95
+    ],
+    [
+     -0.55,
+     1.4256,
+     -0.95
+    ],
+    [
+     -0.55,
+     1.3856,
+     -0.95
+    ],
+    [
+     -0.55,
+     1.3506,
+     -0.82
+    ],
+    [
+     -0.5,
+     1.3506,
+     -0.67
+    ],
+    [
+     -0.3,
+     1.4356,
+     -0.62
+    ],
+    [
+     -0.085,
+     1.47,
+     -0.62
+    ],
+    [
+     -0.005,
+     1.47,
+     -0.62
+    ]
+   ],
+   "hoseDiameterMm": 108.6,
+   "baseBounds": {
+    "min": [
+     -0.7559,
+     0.0001,
+     -1.1552
+    ],
+    "max": [
+     -0.3442,
+     1.5527,
+     -0.7448
+    ]
+   },
+   "checks": {
+    "pairsWithOverlap": [],
+    "ok": true
+   }
+  },
+  "machine-stand": {
+   "seat": [
+    2.55,
+    2.2736,
+    -1.0
+   ],
+   "yawDeg": 0,
+   "surface": "roof",
+   "why": "Adjustable stand on the roof; a short 4 in hose joins the collar to a roof opening under the stand.",
+   "opening": {
+    "surface": "roof",
+    "centre": [
+     2.55,
+     2.08,
+     -1.0
+    ],
+    "diameterMm": 109.6
+   },
+   "adaptedParts": [
+    "Main_Enclosure",
+    "Roof_Cover"
+   ],
+   "hose": [
+    [
+     2.55,
+     2.2320000000000007,
+     -1.0
+    ],
+    [
+     2.55,
+     2.0700000000000003,
+     -1.0
+    ]
+   ],
+   "hoseDiameterMm": 108.6,
+   "baseBounds": {
+    "min": [
+     2.3547,
+     2.0801,
+     -1.1953
+    ],
+    "max": [
+     2.7453,
+     2.3007,
+     -0.8047
+    ]
+   },
+   "checks": {
+    "pairsWithOverlap": [],
+    "ok": true
+   }
+  }
+ }
+}
