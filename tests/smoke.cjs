@@ -111,7 +111,7 @@ async function openPage(browser, viewport, hash = '') {
       'a configuration opens from its address (#/configure/MF550-SIDE-H99-C1); an unknown key in the address falls back to the default');
 
     console.log('\n[4] layout');
-    for (const [w, h, label] of [[1920, 1000, 'full HD'], [1366, 768, 'laptop'], [1024, 1366, 'tablet portrait'], [820, 1180, 'small tablet']]) {
+    for (const [w, h, label] of [[1920, 1000, 'full HD'], [1600, 900, 'desktop'], [1366, 768, 'laptop'], [1024, 1366, 'tablet portrait'], [820, 1180, 'small tablet']]) {
       const { page: p, errors: e } = await openPage(browser, { width: w, height: h });
       const L = await p.evaluate(() => {
         const R = (s) => document.querySelector(s).getBoundingClientRect();
