@@ -1,0 +1,114 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/**
+ * The configurator's 3D view: renderer, studio lighting (room environment + one shadow-casting key light), a shadow
+ * floor with the blue stage ring of the design reference, orbit / zoom / pan, camera reset. Renders on demand (a
+ * change, a control move, a resize) — an idle page uses no GPU.
+ */
+export class Viewer {
+  constructor(container) {
+    this.container = container;
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.05;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(r.domElement);
+    r.domElement.setAttribute('aria-label', 'Mist-Fit 550 configuration, 3D view (drag to rotate, scroll to zoom, right-drag to pan)');
+
+    this.scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(r);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.85;
+
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.01, 60);
+    this.controls = new OrbitControls(this.camera, r.domElement);
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 0.6, maxDistance: 12, maxPolarAngle: Math.PI * 0.495 });
+    this.controls.addEventListener('change', () => this.requestRender());
+
+    const key = this.key = new THREE.DirectionalLight(0xffffff, 1.6);
+    key.position.set(2.2, 4.2, 2.8);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: 0.5, far: 12 });
+    key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+    this.scene.add(key, key.target, new THREE.HemisphereLight(0xdde8ff, 0x0b1626, 0.35));
+
+    // floor: shadow catcher + the stage ring (the design reference's glowing ellipse)
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.38 }));
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.name = 'floor';
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x2f8cff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 0.875, 128), ringMat);
+    const glow = new THREE.Mesh(new THREE.RingGeometry(0.8, 0.95, 128), new THREE.MeshBasicMaterial({ color: 0x2f8cff, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false }));
+    for (const m of [ring, glow]) { m.rotation.x = -Math.PI / 2; m.position.y = 0.001; m.name = 'stage-ring'; }
+    this.stage = new THREE.Group(); this.stage.name = 'stage';
+    this.stage.add(floor, ring, glow);
+    this.scene.add(this.stage);
+
+    this.content = new THREE.Group(); this.content.name = 'content';
+    this.scene.add(this.content);
+
+    this.home = { position: new THREE.Vector3(2.6, 1.55, 3.3), target: new THREE.Vector3(0, 0.4, 0) };
+    this.frames = 0; this.needs = true;
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.resize();
+    this.resetCamera(false);
+    const loop = () => { requestAnimationFrame(loop); if (this.controls.update() || this.needs) this.render(); };
+    loop();
+  }
+
+  requestRender() { this.needs = true; }
+
+  render() {
+    this.needs = false;
+    this.renderer.render(this.scene, this.camera);
+    this.frames++;
+  }
+
+  resize() {
+    const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%';
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.requestRender();
+  }
+
+  /** Frame a bounding box (world): the default view looks at the product from the front-right, slightly above. */
+  frameBox(box, { animate = true } = {}) {
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const fov = THREE.MathUtils.degToRad(this.camera.fov), fitH = sphere.radius / Math.sin(fov / 2);
+    const fitW = sphere.radius / Math.sin(Math.atan(Math.tan(fov / 2) * this.camera.aspect));
+    const dist = Math.max(fitH, fitW) * 1.08;
+    const dir = new THREE.Vector3(0.5, 0.34, 0.8).normalize();   // front (+Z) first, the right side in view
+    this.home = { position: sphere.center.clone().addScaledVector(dir, dist), target: sphere.center.clone() };
+    this.controls.maxDistance = Math.max(12, dist * 3);
+    this.resetCamera(animate);
+  }
+
+  /** Back to the default view (the Reset view button). */
+  resetCamera(animate = true) {
+    const { position, target } = this.home;
+    if (!animate) { this.camera.position.copy(position); this.controls.target.copy(target); this.controls.update(); this.requestRender(); return; }
+    const p0 = this.camera.position.clone(), t0 = this.controls.target.clone(), start = performance.now(), dur = 650;
+    const step = (now) => {
+      const u = Math.min(1, (now - start) / dur), e = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
+      this.camera.position.lerpVectors(p0, position, e); this.controls.target.lerpVectors(t0, target, e); this.requestRender();
+      if (u < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** The stage ring follows the footprint of what stands on it. */
+  fitStage(box) {
+    const s = box.getSize(new THREE.Vector3()), r = Math.max(0.35, Math.hypot(s.x, s.z) * 0.95);
+    for (const m of this.stage.children) if (m.name === 'stage-ring') m.scale.setScalar(r / 0.87);
+    const c = box.getCenter(new THREE.Vector3());
+    this.stage.position.set(c.x, 0, c.z);
+    this.key.target.position.copy(c); this.key.position.set(c.x + 2.2, 4.2, c.z + 2.8);
+    this.requestRender();
+  }
+}

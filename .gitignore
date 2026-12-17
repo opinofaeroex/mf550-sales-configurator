@@ -1,0 +1,12 @@
+node_modules/
+# engineering models and renders never go into this public repository: they live in the private storage bucket
+*.glb
+*.gltf
+*.step
+*.stp
+*.usdz
+*.mp4
+*.webm
+private/
+.env
+.env.*

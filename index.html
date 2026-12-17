@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mist-Fit 550 Sales Configurator · AEROEX Technologies</title>
+  <meta name="description" content="AEROEX internal sales configurator for the Mist-Fit 550: mounting, filtration, 3D view and installation.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="assets/brand/favicon-32.png" sizes="32x32">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="AEROEX Technologies — Mist-Fit 550 Sales Configurator">
+      <img class="brand-symbol" src="assets/brand/aeroex-symbol.png" alt="" width="34" height="34">
+      <span class="brand-words"><span class="brand-name">AEROEX</span><span class="brand-sub">Technologies</span></span>
+    </a>
+    <span class="app-name">Mist-Fit 550 <span>Sales Configurator</span></span>
+    <div class="session" id="session">
+      <span class="session-chip" id="session-chip" title="Google sign-in for @aeroex.com accounts is added with the backend (Phase 4)">Preview · sign-in not configured</span>
+      <button class="btn btn-ghost" id="btn-logout" type="button" disabled>Log out</button>
+    </div>
+  </header>
+
+  <main class="config" id="config">
+    <nav class="mount-cards" id="mount-top" role="radiogroup" aria-label="Mounting configuration"></nav>
+
+    <aside class="side side-left" aria-label="Filtration">
+      <fieldset class="panel opt" id="panel-hepa">
+        <legend class="panel-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M5 9h14M8 13h8M11 17h2M12 17v4"/></svg>HEPA Filter</legend>
+        <div class="opt-list" id="opt-hepa"></div>
+      </fieldset>
+      <fieldset class="panel opt" id="panel-carbon">
+        <legend class="panel-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7l6 6M9 12l6 6M15 7l-6 6"/></svg>Carbon Filter Unit</legend>
+        <div class="opt-list" id="opt-carbon"></div>
+      </fieldset>
+    </aside>
+
+    <section class="viewport" id="viewport" aria-label="3D view of the configured Mist-Fit 550">
+      <div class="vp-pending" id="vp-pending" hidden></div>
+      <div class="vp-tools">
+        <button class="vp-btn" id="btn-view-reset" type="button" title="Reset view" aria-label="Reset view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
+      </div>
+      <div class="vp-hint">Drag to rotate · scroll to zoom · right-drag to pan</div>
+      <div class="vp-loading" id="vp-loading" role="status"><span class="spinner" aria-hidden="true"></span><span id="vp-loading-text">Loading the Mist-Fit 550 model…</span></div>
+    </section>
+
+    <aside class="side side-right" aria-label="Product and configuration">
+      <section class="panel info">
+        <h1 class="info-title" id="info-title">Mist-Fit 550</h1>
+        <p class="info-desc" id="info-desc"></p>
+        <ul class="features" id="features"></ul>
+      </section>
+      <section class="panel summary" aria-labelledby="sum-title">
+        <div class="summary-head"><h2 class="summary-title" id="sum-title">Mist-Fit 550 configuration</h2><button class="btn-link" id="btn-reset" type="button">Reset Configuration</button></div>
+        <dl class="sum-list">
+          <div><dt>Mounting</dt><dd id="sum-mounting"></dd></div>
+          <div><dt>HEPA Filter</dt><dd id="sum-hepa"></dd></div>
+          <div><dt>Carbon Filter</dt><dd id="sum-carbon"></dd></div>
+        </dl>
+        <div class="sum-key"><span>Configuration ID</span><code id="sum-key"></code><button class="btn-icon" id="btn-copy-key" type="button" title="Copy configuration ID" aria-label="Copy configuration ID"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>
+        <p class="sum-pending" id="sum-pending" hidden></p>
+      </section>
+      <section class="actions" aria-label="Actions">
+        <button class="btn btn-primary" id="btn-quote" type="button" disabled data-phase="4">Request a Quote</button>
+        <div class="actions-grid">
+          <button class="btn" id="btn-install" type="button" disabled data-phase="3">View Installation</button>
+          <button class="btn" id="btn-ar" type="button" disabled data-phase="5">View in AR</button>
+          <button class="btn" id="btn-video" type="button" disabled data-phase="5">Create Video</button>
+          <button class="btn" id="btn-save" type="button" disabled data-phase="4">Save Configuration</button>
+        </div>
+        <p class="actions-note" id="actions-note">Installation view, AR, video, saving and quotes open as their phases are delivered.</p>
+      </section>
+    </aside>
+
+    <section class="carousel" aria-label="Mounting configurations">
+      <button class="car-arrow" id="car-prev" type="button" aria-label="Previous mounting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="car-track" id="car-track" role="radiogroup" aria-label="Mounting configuration (carousel)"></div>
+      <button class="car-arrow" id="car-next" type="button" aria-label="Next mounting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
