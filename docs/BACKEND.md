@@ -21,7 +21,8 @@ right accounts. Nothing below needs a secret in the repository.
 ## 2. Create the database
 
 **AEROEX setup (project `MistFit-550_SalesConfigurator`, ref `avdgtsaavorahzapebfk`):** the project is connected to
-this GitHub repository with **Deploy to production** on `main` (Project Settings → Integrations → GitHub). Every push
+this GitHub repository with **Deploy to production** on `main` and **Working directory** `.` (the folder that contains
+`supabase/`; Project Settings → Integrations → GitHub). Every push
 to `main` applies new migrations from `supabase/migrations`, creates the bucket and deploys the Edge Function declared
 in `supabase/config.toml`. Nothing to paste by hand.
 
