@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Installation video renderer (build tool)</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
+</head>
+<body style="background:#050b16;color:#c3cfe0;font:14px sans-serif">
+<p>Build tool for tools/render_videos.cjs — renders the six installation videos. Not part of the app.</p>
+<script type="module">
+  import { AssetLibrary } from '../js/scene/AssetLibrary.js';
+  import { renderInstallationVideo, timeline } from '../js/media/video.js';
+  const library = new AssetLibrary({ resolveUrl: (a) => (/^https?:/.test(a.preview) ? a.preview : '../' + a.preview) });
+  window.render = async (mounting, opts = {}) => {
+    const r = await renderInstallationVideo({ library, mounting, logoUrl: '../assets/brand/aeroex-symbol.png', resolveUrl: (p) => '../' + p, onProgress: (p) => { window.progress = p; }, ...opts });
+    const b = new Uint8Array(await r.blob.arrayBuffer()); delete r.blob; window.lastVideo = b; return r;
+  };
+  window.chunk = (i, n) => { const b = window.lastVideo.subarray(i, i + n); let s = ''; for (let j = 0; j < b.length; j += 0x8000) s += String.fromCharCode.apply(null, b.subarray(j, j + 0x8000)); return btoa(s); };
+  window.timeline = timeline;
+  window.ready = true;
+</script>
+</body>
+</html>

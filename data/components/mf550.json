@@ -1,0 +1,774 @@
+{
+ "source": "opinofaeroex/mf550-assembly: public/assets/unit/assembly.json (STEP solid names, BOM labels) and public/assets/unit/hardware.json (purchasing names)",
+ "model": "MF-550-210-B_GROUPED_ASSEMBLY",
+ "count": 231,
+ "names": {
+  "n2": {
+   "name": "Unit Body"
+  },
+  "n3": {
+   "name": "Filter Base"
+  },
+  "n4": {
+   "name": "Back Panel"
+  },
+  "n5": {
+   "name": "Track Mount Leg"
+  },
+  "n6": {
+   "name": "Track Mount Leg"
+  },
+  "n7": {
+   "name": "Spring Nut Angle"
+  },
+  "n8": {
+   "name": "Clip Nut"
+  },
+  "n9": {
+   "name": "Clip Nut"
+  },
+  "n10": {
+   "name": "Self-Tapping Pan Head Screw"
+  },
+  "n11": {
+   "name": "Self-Tapping Pan Head Screw"
+  },
+  "n12": {
+   "name": "Self-Tapping Pan Head Screw"
+  },
+  "n13": {
+   "name": "Self-Tapping Pan Head Screw"
+  },
+  "n14": {
+   "name": "Filter Element Track"
+  },
+  "n15": {
+   "name": "Bellmouth Support Track"
+  },
+  "n16": {
+   "name": "Gauge box cover"
+  },
+  "n17": {
+   "name": "Clip Nut"
+  },
+  "n18": {
+   "name": "Clip Nut"
+  },
+  "n19": {
+   "name": "Gauge Mounting Panel"
+  },
+  "n20": {
+   "name": "Gauge Box Enclosure"
+  },
+  "n21": {
+   "name": "Pan Head Machine Screw"
+  },
+  "n22": {
+   "name": "Pan Head Machine Screw"
+  },
+  "n23": {
+   "name": "Pan Head Machine Screw"
+  },
+  "n24": {
+   "name": "Pan Head Machine Screw"
+  },
+  "n25": {
+   "name": "Pan Head Machine Screw"
+  },
+  "n26": {
+   "name": "Pan Head Machine Screw"
+  },
+  "n27": {
+   "name": "Impeller Bracket Support"
+  },
+  "n28": {
+   "name": "Impeller Bracket Support"
+  },
+  "n30": {
+   "name": "Filter Frame Half",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n31": {
+   "name": "Filter Frame Half",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n32": {
+   "name": "Filter Retaining Bar",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n33": {
+   "name": "Filter Retaining Bar",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n34": {
+   "name": "Filter Retaining Bar",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n35": {
+   "name": "Filter Retaining Bar",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n36": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n37": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n38": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n39": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n40": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n41": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n42": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n43": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n44": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n45": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n46": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n47": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n48": {
+   "name": "Perforated Filter Baffle",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n49": {
+   "name": "Perforated Filter Baffle",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n50": {
+   "name": "Perforated Filter Baffle",
+   "group": "Stage Filter 1 (mechanical filter module)"
+  },
+  "n52": {
+   "name": "Pleated Filter Housing Half"
+  },
+  "n53": {
+   "name": "Pleated Filter Housing Half"
+  },
+  "n54": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n55": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n56": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n57": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n58": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n59": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n60": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n61": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n62": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n63": {
+   "name": "Blind Rivet",
+   "group": "Fibre Bed Filter (MF55-F005)"
+  },
+  "n64": {
+   "name": "Pleated Filter Element"
+  },
+  "n65": {
+   "name": "Filter Gasket"
+  },
+  "n67": {
+   "name": "Filter Frame Half",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n68": {
+   "name": "Filter Frame Half",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n69": {
+   "name": "Filter Retaining Bar",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n70": {
+   "name": "Filter Retaining Bar",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n71": {
+   "name": "Filter Retaining Bar",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n72": {
+   "name": "Filter Retaining Bar",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n73": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n74": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n75": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n76": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n77": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n78": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n79": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n80": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n81": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n82": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n83": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n84": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n85": {
+   "name": "Mesh Filter Media",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n86": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n87": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n88": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n89": {
+   "name": "Blind Rivet",
+   "group": "Stage Filter 2 (mesh filter module)"
+  },
+  "n90": {
+   "name": "Pressure gauge (0\u20135 in WC, 1/4 in NPT)"
+  },
+  "n91": {
+   "name": "Hex flange bolt (1/4-20 \u00d7 3/4)"
+  },
+  "n92": {
+   "name": "Hex flange bolt (1/4-20 \u00d7 3/4)"
+  },
+  "n93": {
+   "name": "Hex flange bolt (1/4-20 \u00d7 3/4)"
+  },
+  "n94": {
+   "name": "Hex flange bolt (1/4-20 \u00d7 3/4)"
+  },
+  "n95": {
+   "name": "Self-tapping sheet metal screw \u2014 plate (#8 \u00d7 3/8)"
+  },
+  "n96": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n97": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n98": {
+   "name": "Filter clamp hex bolt (3/8-16 \u00d7 1-1/2)"
+  },
+  "n99": {
+   "name": "Hex nut (3/8-16)"
+  },
+  "n100": {
+   "name": "Filter clamp hex bolt (3/8-16 \u00d7 1-1/2)"
+  },
+  "n101": {
+   "name": "Hex nut (3/8-16)"
+  },
+  "n102": {
+   "name": "Filter clamp knob (packed separately)"
+  },
+  "n103": {
+   "name": "Filter clamp knob (packed separately)"
+  },
+  "n104": {
+   "name": "Closed-End Rivet"
+  },
+  "n105": {
+   "name": "Closed-End Rivet"
+  },
+  "n106": {
+   "name": "Closed-End Rivet"
+  },
+  "n107": {
+   "name": "Closed-End Rivet"
+  },
+  "n108": {
+   "name": "Closed-End Rivet"
+  },
+  "n109": {
+   "name": "Closed-End Rivet"
+  },
+  "n110": {
+   "name": "Closed-End Rivet"
+  },
+  "n111": {
+   "name": "Closed-End Rivet"
+  },
+  "n112": {
+   "name": "Closed-End Rivet"
+  },
+  "n113": {
+   "name": "Closed-End Rivet"
+  },
+  "n114": {
+   "name": "Closed-End Rivet"
+  },
+  "n115": {
+   "name": "Closed-End Rivet"
+  },
+  "n116": {
+   "name": "Closed-End Rivet"
+  },
+  "n117": {
+   "name": "Closed-End Rivet"
+  },
+  "n118": {
+   "name": "Closed-End Rivet"
+  },
+  "n119": {
+   "name": "Closed-End Rivet"
+  },
+  "n120": {
+   "name": "Closed-End Rivet"
+  },
+  "n121": {
+   "name": "Closed-End Rivet"
+  },
+  "n122": {
+   "name": "Closed-End Rivet"
+  },
+  "n123": {
+   "name": "Closed-End Rivet"
+  },
+  "n124": {
+   "name": "Closed-End Rivet"
+  },
+  "n125": {
+   "name": "Closed-End Rivet"
+  },
+  "n126": {
+   "name": "Closed-End Rivet"
+  },
+  "n127": {
+   "name": "Closed-End Rivet"
+  },
+  "n128": {
+   "name": "Closed-End Rivet"
+  },
+  "n129": {
+   "name": "Closed-End Rivet"
+  },
+  "n130": {
+   "name": "Closed-End Rivet"
+  },
+  "n131": {
+   "name": "Closed-End Rivet"
+  },
+  "n132": {
+   "name": "Closed-End Rivet"
+  },
+  "n133": {
+   "name": "Closed-End Rivet"
+  },
+  "n134": {
+   "name": "Closed-End Rivet"
+  },
+  "n135": {
+   "name": "Closed-End Rivet"
+  },
+  "n136": {
+   "name": "Closed-End Rivet"
+  },
+  "n137": {
+   "name": "Closed-End Rivet"
+  },
+  "n138": {
+   "name": "Closed-End Rivet"
+  },
+  "n139": {
+   "name": "Closed-End Rivet"
+  },
+  "n140": {
+   "name": "Closed-End Rivet"
+  },
+  "n141": {
+   "name": "Closed-End Rivet"
+  },
+  "n142": {
+   "name": "Pan head machine screw (8-32 \u00d7 1/4)"
+  },
+  "n143": {
+   "name": "Pan head machine screw (8-32 \u00d7 1/4)"
+  },
+  "n144": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n145": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n146": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n147": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n148": {
+   "name": "Self-tapping sheet metal screw \u2014 plate (#8 \u00d7 3/8)"
+  },
+  "n149": {
+   "name": "Self-tapping sheet metal screw \u2014 plate (#8 \u00d7 3/8)"
+  },
+  "n150": {
+   "name": "Self-tapping sheet metal screw \u2014 plate (#8 \u00d7 3/8)"
+  },
+  "n151": {
+   "name": "Self-tapping sheet metal screw \u2014 plate (#8 \u00d7 3/8)"
+  },
+  "n152": {
+   "name": "Self-tapping sheet metal screw \u2014 plate (#8 \u00d7 3/8)"
+  },
+  "n153": {
+   "name": "Self-tapping sheet metal screw \u2014 plate (#8 \u00d7 3/8)"
+  },
+  "n154": {
+   "name": "Self-tapping sheet metal screw \u2014 plate (#8 \u00d7 3/8)"
+  },
+  "n155": {
+   "name": "Motor mounting bracket"
+  },
+  "n156": {
+   "name": "Bellmouth mounting plate"
+  },
+  "n157": {
+   "name": "Access Door",
+   "group": "Filter cover (access door on its frame)"
+  },
+  "n158": {
+   "name": "Door Frame",
+   "group": "Filter cover (access door on its frame)"
+  },
+  "n159": {
+   "name": "Closed-End Rivet"
+  },
+  "n160": {
+   "name": "Closed-End Rivet"
+  },
+  "n161": {
+   "name": "Closed-End Rivet"
+  },
+  "n162": {
+   "name": "Closed-End Rivet"
+  },
+  "n163": {
+   "name": "Closed-End Rivet"
+  },
+  "n164": {
+   "name": "Closed-End Rivet"
+  },
+  "n165": {
+   "name": "Filter clamp (packed separately)"
+  },
+  "n166": {
+   "name": "Impeller guard"
+  },
+  "n168": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n169": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n170": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n171": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n172": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n173": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n174": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n175": {
+   "name": "Clip nut (1/4-20 U-type)"
+  },
+  "n177": {
+   "name": "L-connector body with seal (NPTA12)"
+  },
+  "n178": {
+   "name": "Sealing nut / cable gland (NPTA12)"
+  },
+  "n179": {
+   "name": "Locknut (NPTA12)"
+  },
+  "n180": {
+   "name": "O-ring (NPTA12)"
+  },
+  "n182": {
+   "name": "External tooth lock washer (M6)"
+  },
+  "n183": {
+   "name": "External tooth lock washer (M6)"
+  },
+  "n184": {
+   "name": "External tooth lock washer (M6)"
+  },
+  "n185": {
+   "name": "External tooth lock washer (M6)"
+  },
+  "n186": {
+   "name": "Motor mounting hex bolt (M6 \u00d7 12)"
+  },
+  "n187": {
+   "name": "Motor mounting hex bolt (M6 \u00d7 12)"
+  },
+  "n188": {
+   "name": "Motor mounting hex bolt (M6 \u00d7 12)"
+  },
+  "n189": {
+   "name": "Motor mounting hex bolt (M6 \u00d7 12)"
+  },
+  "n191": {
+   "name": "Impeller Blade",
+   "group": "Motorized impeller"
+  },
+  "n192": {
+   "name": "Impeller Blade",
+   "group": "Motorized impeller"
+  },
+  "n193": {
+   "name": "Impeller Blade",
+   "group": "Motorized impeller"
+  },
+  "n194": {
+   "name": "Impeller Blade",
+   "group": "Motorized impeller"
+  },
+  "n195": {
+   "name": "Impeller Blade",
+   "group": "Motorized impeller"
+  },
+  "n196": {
+   "name": "Impeller Blade",
+   "group": "Motorized impeller"
+  },
+  "n197": {
+   "name": "Impeller Blade",
+   "group": "Motorized impeller"
+  },
+  "n198": {
+   "name": "Impeller Blade",
+   "group": "Motorized impeller"
+  },
+  "n199": {
+   "name": "Impeller Shroud",
+   "group": "Motorized impeller"
+  },
+  "n200": {
+   "name": "Impeller Back Plate",
+   "group": "Motorized impeller"
+  },
+  "n201": {
+   "name": "Impeller Drive Motor",
+   "group": "Motorized impeller"
+  },
+  "n202": {
+   "name": "Impeller inlet bellmouth"
+  },
+  "n204": {
+   "name": "Hex flange bolt (1/4-20 \u00d7 3/4)"
+  },
+  "n205": {
+   "name": "Hex flange bolt (1/4-20 \u00d7 3/4)"
+  },
+  "n206": {
+   "name": "Hex flange bolt (1/4-20 \u00d7 3/4)"
+  },
+  "n207": {
+   "name": "Hex flange bolt (1/4-20 \u00d7 3/4)"
+  },
+  "n208": {
+   "name": "Bonded sealed washer (1/4 \u00d7 5/8)"
+  },
+  "n209": {
+   "name": "Bonded sealed washer (1/4 \u00d7 5/8)"
+  },
+  "n210": {
+   "name": "Bonded sealed washer (1/4 \u00d7 5/8)"
+  },
+  "n211": {
+   "name": "Bonded sealed washer (1/4 \u00d7 5/8)"
+  },
+  "n213": {
+   "name": "Pan head machine screw (8-32 \u00d7 1/4)"
+  },
+  "n214": {
+   "name": "Pan head machine screw (8-32 \u00d7 1/4)"
+  },
+  "n215": {
+   "name": "Pan head machine screw (8-32 \u00d7 1/4)"
+  },
+  "n216": {
+   "name": "Pan head machine screw (8-32 \u00d7 1/4)"
+  },
+  "n217": {
+   "name": "Filter clamp bolt bracket"
+  },
+  "n218": {
+   "name": "Filter clamp bolt bracket"
+  },
+  "n219": {
+   "name": "CSHM 06 Connector Insert",
+   "group": "CSHM 06 connector insert"
+  },
+  "n220": {
+   "name": "Actuator Button 3",
+   "group": "CSHM 06 connector insert"
+  },
+  "n221": {
+   "name": "Actuator Button 2",
+   "group": "CSHM 06 connector insert"
+  },
+  "n222": {
+   "name": "Actuator Button 1",
+   "group": "CSHM 06 connector insert"
+  },
+  "n223": {
+   "name": "Actuator Button 4",
+   "group": "CSHM 06 connector insert"
+  },
+  "n224": {
+   "name": "Actuator Button 6",
+   "group": "CSHM 06 connector insert"
+  },
+  "n225": {
+   "name": "Actuator Button 5",
+   "group": "CSHM 06 connector insert"
+  },
+  "n226": {
+   "name": "Connector hood (TMAV 06)"
+  },
+  "n227": {
+   "name": "M25 cable gland body"
+  },
+  "n228": {
+   "name": "M25 cable gland nut"
+  },
+  "n229": {
+   "name": "Data tag (Aeroex)"
+  },
+  "n230": {
+   "name": "Data tag rivet (closed-end)"
+  },
+  "n231": {
+   "name": "Data tag rivet (closed-end)"
+  },
+  "n232": {
+   "name": "Sheet metal screw \u2014 bellmouth (#8 \u00d7 3/8)"
+  },
+  "n233": {
+   "name": "Sheet metal screw \u2014 bellmouth (#8 \u00d7 3/8)"
+  },
+  "n234": {
+   "name": "Sheet metal screw \u2014 bellmouth (#8 \u00d7 3/8)"
+  },
+  "n235": {
+   "name": "Sheet metal screw \u2014 bellmouth (#8 \u00d7 3/8)"
+  },
+  "n236": {
+   "name": "Sheet metal screw \u2014 bellmouth (#8 \u00d7 3/8)"
+  },
+  "n237": {
+   "name": "Sheet metal screw \u2014 bellmouth (#8 \u00d7 3/8)"
+  },
+  "n238": {
+   "name": "Sheet metal screw \u2014 impeller guard (#8 \u00d7 3/8)"
+  },
+  "n239": {
+   "name": "Sheet metal screw \u2014 impeller guard (#8 \u00d7 3/8)"
+  },
+  "n240": {
+   "name": "Sheet metal screw \u2014 impeller guard (#8 \u00d7 3/8)"
+  },
+  "n241": {
+   "name": "Sheet metal screw \u2014 impeller guard (#8 \u00d7 3/8)"
+  }
+ }
+}

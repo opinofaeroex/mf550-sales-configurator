@@ -1,0 +1,130 @@
+{
+ "source": "MF05-F005-C.STEP",
+ "stepBodies": "shell",
+ "sizeInches": [
+  14.34,
+  14.25,
+  8.25
+ ],
+ "sizeMm": [
+  364.2,
+  362.0,
+  209.6
+ ],
+ "frame": {
+  "units": "m",
+  "up": "Y",
+  "front": "+X",
+  "of": "Mist-Fit 550 CAD (MF-550-210-B)"
+ },
+ "rotation": [
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   0,
+   0,
+   -1
+  ],
+  [
+   -1,
+   0,
+   0
+  ]
+ ],
+ "translation": [
+  -0.18969,
+  0.237376,
+  0.000267
+ ],
+ "placement": {
+  "method": "rivets of the STEP on the 10 blind rivets of the unit CAD HepaFilter (n54..n63)",
+  "rivetResidualMm": 3.175,
+  "bboxDiffToUnitHepaMm": [
+   -0.0,
+   -0.0,
+   0.0,
+   -0.0,
+   0.01,
+   -0.0
+  ]
+ },
+ "bounds": {
+  "min": [
+   -0.37067,
+   0.12943,
+   -0.18209
+  ],
+  "max": [
+   -0.00872,
+   0.33898,
+   0.18209
+  ]
+ },
+ "ridgesAlong": 0,
+ "nodes": [
+  {
+   "name": "housing",
+   "bodies": 2,
+   "triangles": 1408,
+   "min": [
+    -0.37067,
+    0.13578,
+    -0.18098
+   ],
+   "max": [
+    -0.00872,
+    0.33898,
+    0.18097
+   ]
+  },
+  {
+   "name": "element",
+   "bodies": 49,
+   "triangles": 1986,
+   "min": [
+    -0.37013,
+    0.13631,
+    -0.17803
+   ],
+   "max": [
+    -0.01453,
+    0.33504,
+    0.17605
+   ]
+  },
+  {
+   "name": "gasket",
+   "bodies": 1,
+   "triangles": 32,
+   "min": [
+    -0.37067,
+    0.12943,
+    -0.18071
+   ],
+   "max": [
+    -0.00872,
+    0.13578,
+    0.18124
+   ]
+  },
+  {
+   "name": "rivets",
+   "bodies": 10,
+   "triangles": 4080,
+   "min": [
+    -0.36427,
+    0.14217,
+    -0.18209
+   ],
+   "max": [
+    -0.01511,
+    0.33258,
+    0.18209
+   ]
+  }
+ ],
+ "colours": "unit CAD HepaFilter part colours"
+}

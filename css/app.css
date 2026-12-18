@@ -44,7 +44,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 .config {
   height: calc(100% - var(--top-h)); min-height: calc(600px * var(--u)); padding: calc(18px * var(--u)) calc(28px * var(--u)) calc(16px * var(--u)); display: grid; gap: calc(16px * var(--u)) calc(18px * var(--u));
   grid-template-columns: minmax(calc(240px * var(--u)), calc(280px * var(--u))) minmax(0, 1fr) minmax(calc(300px * var(--u)), calc(340px * var(--u)));
-  grid-template-rows: auto minmax(auto, 1fr) auto;   /* the middle row never gets shorter than the filter panels: no overlap */
+  grid-template-rows: max-content minmax(auto, 1fr) auto;   /* the card row keeps its full height; the middle row never gets shorter than the filter panels */
   grid-template-areas: "cards cards right" "left view right" "car car right";
 }
 .mount-cards { grid-area: cards; }
@@ -73,8 +73,9 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 .opt-note { display: block; font-size: calc(11.5px * var(--u)); color: var(--text-3); margin-top: 2px; }
 
 /* ---------- mounting cards (top) ---------- */
-.mount-cards { display: flex; gap: calc(10px * var(--u)); overflow-x: auto; padding: calc(4px * var(--u)) 2px calc(6px * var(--u)); scrollbar-width: thin; }
-.mcard { flex: 1 0 calc(128px * var(--u)); max-width: calc(168px * var(--u)); min-height: calc(104px * var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: calc(6px * var(--u)); padding: calc(10px * var(--u)) calc(8px * var(--u)) calc(10px * var(--u)); border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--panel); cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+/* the six cards share the row (no vertical scrolling); narrow windows scroll the row sideways */
+.mount-cards { display: flex; gap: calc(10px * var(--u)); overflow-x: auto; overflow-y: hidden; min-height: max-content; padding: calc(4px * var(--u)) 2px calc(6px * var(--u)); scrollbar-width: thin; }
+.mcard { flex: 1 1 0; min-width: calc(118px * var(--u)); min-height: calc(104px * var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: calc(6px * var(--u)); padding: calc(10px * var(--u)) calc(8px * var(--u)) calc(10px * var(--u)); border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--panel); cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
 .mcard img { height: calc(54px * var(--u)); width: auto; max-width: 100%; object-fit: contain; filter: drop-shadow(0 calc(4px * var(--u)) calc(6px * var(--u)) rgba(0,0,0,.35)); }
 .mcard span { font: 600 calc(13.5px * var(--u))/1.2 var(--sans); color: var(--text); white-space: nowrap; }
 .mcard:hover { border-color: rgba(90, 166, 255, .55); transform: translateY(-1px); }
@@ -82,7 +83,19 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 
 /* ---------- viewport ---------- */
 .viewport { position: relative; min-height: calc(360px * var(--u)); border-radius: var(--radius); overflow: hidden; }
-.viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 0; }
+/* everything drawn over the 3D view sits above the canvas (the canvas is added last by the viewer) */
+.vp-tools, .vp-pending, .vp-hint, .inst-card, .inst-bar, .sel-layer { z-index: 2; }
+.vp-loading { z-index: 4; }
+
+/* ---------- component labels (click / tap a part) ---------- */
+.sel-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sel-callout { position: absolute; inset: 0; transition: opacity .12s; }
+.sel-dot { position: absolute; left: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--blue), 0 0 12px rgba(47, 140, 255, .8); }
+.sel-line { position: absolute; left: 0; top: 0; height: 2px; background: linear-gradient(90deg, var(--blue-2), var(--blue)); transform-origin: 0 50%; box-shadow: 0 0 6px rgba(47, 140, 255, .6); }
+.sel-label { position: absolute; left: 0; top: 0; max-width: calc(300px * var(--u)); padding: calc(7px * var(--u)) calc(12px * var(--u)) calc(7px * var(--u)) calc(14px * var(--u)); background: rgba(6, 16, 32, .9); border: 1px solid rgba(90, 166, 255, .55); border-left: 3px solid var(--blue); border-radius: calc(8px * var(--u)); box-shadow: 0 calc(6px * var(--u)) calc(20px * var(--u)) rgba(0, 0, 0, .45); color: #fff; }
+.sel-title { display: block; font: 650 calc(14px * var(--u))/1.25 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sel-sub { display: block; margin-top: 1px; font-size: calc(11.5px * var(--u)); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vp-tools { position: absolute; right: calc(12px * var(--u)); top: calc(12px * var(--u)); display: flex; flex-direction: column; gap: calc(8px * var(--u)); }
 .vp-btn { width: calc(38px * var(--u)); height: calc(38px * var(--u)); display: grid; place-items: center; border-radius: calc(10px * var(--u)); border: 1px solid var(--line-2); background: rgba(10, 22, 40, .7); cursor: pointer; }
 .vp-btn svg { width: calc(19px * var(--u)); height: calc(19px * var(--u)); }
@@ -104,7 +117,14 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 .inst-title { display: block; margin: calc(3px * var(--u)) 0 calc(4px * var(--u)); font-size: calc(15px * var(--u)); }
 .inst-text { margin: 0; color: var(--text-2); }
 .inst-note { margin: calc(6px * var(--u)) 0 0; color: #ffd79a; font-size: calc(11.5px * var(--u)); }
-.inst-bar { position: absolute; left: 50%; bottom: calc(10px * var(--u)); transform: translateX(-50%); display: flex; align-items: center; gap: calc(8px * var(--u)); background: rgba(8, 20, 38, .84); border: 1px solid var(--line-2); border-radius: 99px; padding: calc(5px * var(--u)) calc(8px * var(--u)); white-space: nowrap; }
+.inst-bar { position: absolute; left: 50%; bottom: calc(10px * var(--u)); transform: translateX(-50%); display: flex; align-items: center; gap: calc(8px * var(--u)); background: rgba(8, 20, 38, .84); border: 1px solid var(--line-2); border-radius: 99px; padding: calc(5px * var(--u)) calc(8px * var(--u)) calc(7px * var(--u)); white-space: nowrap; max-width: calc(100% - 16px); overflow: hidden; }
+.inst-progress { position: absolute; left: calc(22px * var(--u)); right: calc(22px * var(--u)); bottom: calc(2px * var(--u)); height: 3px; display: flex; gap: 3px; }
+.inst-progress span { position: relative; height: 100%; background: rgba(120, 160, 220, .22); border-radius: 2px; overflow: hidden; }
+.inst-progress i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--blue-2); }
+.inst-steps button.is-done { color: var(--text); border-color: rgba(90, 166, 255, .5); }
+.inst-steps button:hover, .inst-btn:hover:not(:disabled) { border-color: var(--blue); color: #fff; }
+.inst-btn:disabled { opacity: .4; cursor: default; }
+.inst-btn[aria-pressed="true"] { color: var(--blue-2); }
 .inst-steps { display: flex; gap: calc(4px * var(--u)); list-style: none; margin: 0; padding: 0; }
 .inst-steps button { border: 1px solid var(--line-2); background: transparent; color: var(--text-2); border-radius: 99px; padding: calc(4px * var(--u)) calc(9px * var(--u)); font-size: calc(11.5px * var(--u)); cursor: pointer; }
 .inst-steps button[aria-current="step"] { background: var(--blue); border-color: var(--blue); color: #fff; }
@@ -212,7 +232,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 
 /* ---------- tablet / small screens: one column, the 3D view first after the cards ---------- */
 @media (max-width: 1180px) {
-  .config { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(calc(280px * var(--u)), calc(320px * var(--u))); grid-template-rows: auto auto minmax(calc(420px * var(--u)), 58vh) auto; grid-template-areas: "cards cards" "left left" "view right" "car car"; }
+  .config { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(calc(280px * var(--u)), calc(320px * var(--u))); grid-template-rows: max-content auto minmax(calc(420px * var(--u)), 58vh) auto; grid-template-areas: "cards cards" "left left" "view right" "car car"; }
   .side-left { flex-direction: row; }
   .side-left .panel { flex: 1; }
   .opt-list { flex-direction: row; }
@@ -221,7 +241,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 @media (max-width: 820px) {
   .topbar { padding: 0 calc(14px * var(--u)); gap: calc(12px * var(--u)); }
   .app-name span, .session-chip { display: none; }
-  .config { padding: calc(12px * var(--u)); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(calc(360px * var(--u)), 56vh) auto auto; grid-template-areas: "cards" "left" "view" "car" "right"; }
+  .config { padding: calc(12px * var(--u)); grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content auto minmax(calc(360px * var(--u)), 56vh) auto auto; grid-template-areas: "cards" "left" "view" "car" "right"; }
   .side-left { flex-direction: column; }
   .side-right { overflow: visible; }
 }

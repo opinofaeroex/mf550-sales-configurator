@@ -23,9 +23,27 @@ export async function saveConfiguration(view, { title = '', notes = '' } = {}, a
   return data;
 }
 
+/** Update a configuration this employee saved (the database allows only the author; owner fields cannot change). */
+export async function updateConfiguration(id, view, { title = '', notes = '' } = {}, appVersion = '') {
+  const sb = await need(), s = view.selection;
+  const { data, error } = await sb.from('configurations').update({
+    config_key: view.key, mounting: s.mounting, hepa: s.hepa, carbon: s.carbon,
+    title: title.trim() || null, notes: notes.trim() || null, assets: assetRefs(view), app_version: appVersion,
+  }).eq('id', id).select('id, ref, updated_at').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function getConfiguration(id) {
+  const sb = await need();
+  const { data, error } = await sb.from('configurations').select('id, ref, config_key, mounting, hepa, carbon, title, notes, created_by, created_by_name, created_at, updated_at').eq('id', id).single();
+  if (error) throw error;
+  return data;
+}
+
 export async function listConfigurations(limit = 50) {
   const sb = await need();
-  const { data, error } = await sb.from('configurations').select('id, ref, config_key, mounting, hepa, carbon, title, created_by_name, created_at')
+  const { data, error } = await sb.from('configurations').select('id, ref, config_key, mounting, hepa, carbon, title, created_by, created_by_name, created_at')
     .order('created_at', { ascending: false }).limit(limit);
   if (error) throw error;
   return data;
@@ -48,12 +66,30 @@ export async function createShare(configurationId, customerLabel = '') {
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
   if (!row || !row.token) throw new Error('The server did not return a link.');
-  return row;                                                    // { share_id, token, expires_at } — the token is shown once
+  return row;                                                    // { share_id, token, expires_at, video } — the token is shown once
+}
+
+export const VIDEO_BUCKET = 'install-videos';
+
+/** Employee side: a short-lived URL to an installation video in the private bucket (Row Level Security: employees). */
+export async function employeeVideoUrl(file, seconds = 1800) {
+  const sb = await need();
+  const { data, error } = await sb.storage.from(VIDEO_BUCKET).createSignedUrl(file, seconds);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+/** Customer side: the video of a valid link, signed by the share-video Edge Function (it checks the link again). */
+export async function sharedVideoUrl(token) {
+  const sb = await need();
+  const { data, error } = await sb.functions.invoke('share-video', { body: { token } });
+  if (error) throw error;
+  return data;                                                   // { ok, url, file, mounting, expiresIn } or { ok:false, reason }
 }
 
 export async function listShares(configurationId) {
   const sb = await need();
-  const { data, error } = await sb.from('shares').select('id, customer_label, created_at, expires_at, revoked_at, view_count, created_by_name')
+  const { data, error } = await sb.from('shares').select('id, customer_label, created_at, expires_at, revoked_at, view_count, created_by_name, video')
     .eq('configuration_id', configurationId).order('created_at', { ascending: false });
   if (error) throw error;
   return data;

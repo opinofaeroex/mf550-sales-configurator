@@ -5,8 +5,8 @@ create schema if not exists t;
 create table t.results (n serial, name text, ok boolean);
 create function t.ok(name text, cond boolean) returns void language plpgsql as $$
 begin insert into t.results(name, ok) values (name, cond); if not cond then raise exception 'FAILED: %', name; end if; end $$;
-grant usage on schema t to anon, authenticated; grant all on all tables in schema t to anon, authenticated;
-grant all on all sequences in schema t to anon, authenticated; grant execute on all functions in schema t to anon, authenticated;
+grant usage on schema t to anon, authenticated, service_role; grant all on all tables in schema t to anon, authenticated, service_role;
+grant all on all sequences in schema t to anon, authenticated, service_role; grant execute on all functions in schema t to anon, authenticated, service_role;
 -- users
 insert into auth.users values
   ('00000000-0000-0000-0000-00000000000a', 'alice@aeroex.com'), ('00000000-0000-0000-0000-00000000000b', 'bruno@aeroex.com'),
@@ -81,15 +81,27 @@ do $$ begin
   perform t.ok('quote content cannot be rewritten', false);
 exception when insufficient_privilege then perform t.ok('quote content cannot be rewritten', true); end $$;
 
--- 5 customer links: token returned once, only its hash stored; 1-7 days
+-- 5 customer links: token returned once, only its hash stored; exactly 7 days; the video of the configuration's mounting
 create temp table tok as select * from public.create_share((select id from public.configurations limit 1), 'Precision Parts Ltd');
-grant select on tok to anon, authenticated;
-select t.ok('link created, expires in 7 days', (select expires_at between now() + interval '6 days 23 hours' and now() + interval '7 days 1 minute' from tok));
+grant select on tok to anon, authenticated, service_role;
+select t.ok('link created, expires exactly 7 days after its creation', (select s.expires_at = s.created_at + interval '7 days' and tok.expires_at = s.expires_at
+  from public.shares s, tok where s.id = tok.share_id));
+select t.ok('the link carries the installation video of the saved mounting (decided by the server)',
+  (select tok.video = 'install-offset-pedestal.mp4' and s.video = tok.video from public.shares s, tok where s.id = tok.share_id));
+create temp table tok3 as select * from public.create_share((select id from public.configurations limit 1), 'Video test');
+do $$ begin update public.configurations set mounting = 'standard', config_key = public.config_key_of('standard', hepa, carbon);
+  perform t.ok('a configuration with customer links keeps its selection', false);
+exception when insufficient_privilege then perform t.ok('a configuration with customer links keeps its selection', true); end $$;
+update public.configurations set title = 'Line 3 lathe (rev 3)';
+select t.ok('its title and notes can still be updated', (select title = 'Line 3 lathe (rev 3)' from public.configurations limit 1));
+grant select on tok3 to anon, service_role;
 select t.ok('the token itself is not stored', not exists (select 1 from public.shares s, tok where s.token_hash = tok.token)
   and exists (select 1 from public.shares s, tok where s.token_hash = encode(extensions.digest(tok.token, 'sha256'), 'hex')));
-do $$ begin perform public.create_share((select id from public.configurations limit 1), null, 8); perform t.ok('links longer than 7 days are refused', false);
-exception when invalid_parameter_value then perform t.ok('links longer than 7 days are refused', true); end $$;
-do $$ begin insert into public.shares (configuration_id, token_hash) values ((select id from public.configurations limit 1), repeat('a', 64));
+reset role;
+do $$ begin update public.shares set expires_at = created_at + interval '8 days'; perform t.ok('a link cannot last other than 7 days (even for the database owner)', false);
+exception when check_violation then perform t.ok('a link cannot last other than 7 days (even for the database owner)', true); end $$;
+select t.as_user('00000000-0000-0000-0000-00000000000a', 'alice@aeroex.com'); set role authenticated;
+do $$ begin insert into public.shares (configuration_id, token_hash, video) values ((select id from public.configurations limit 1), repeat('a', 64), 'install-standard.mp4');
   perform t.ok('links cannot be inserted directly', false);
 exception when insufficient_privilege then perform t.ok('links cannot be inserted directly', true); end $$;
 reset role;
@@ -105,7 +117,13 @@ select t.ok('customer sees the configuration and nothing internal', (select
   (j -> 'configuration' ->> 'key') = 'MF550-OFFPED-H99-C1' and (j -> 'contact' ->> 'email') = 'alice@aeroex.com'
   and not (j -> 'configuration') ? 'notes' and not (j -> 'configuration') ? 'assets' and not (j -> 'configuration') ? 'created_by'
   and not j ? 'share_id' from (select public.get_shared_configuration(token) j from tok) x));
+select t.ok('the customer page gets the video file of its mounting', (select (j -> 'video' ->> 'file') = 'install-offset-pedestal.mp4' from (select public.get_shared_configuration(token) j from tok) x));
 select t.ok('a wrong token is rejected', (public.get_shared_configuration('x' || repeat('y', 40)) ->> 'reason') = 'invalid');
+do $$ declare k text; begin select token into k from tok; perform public.share_video(k); perform t.ok('customers cannot call the video-signing function directly', false);
+exception when insufficient_privilege then perform t.ok('customers cannot call the video-signing function directly', true); end $$;
+do $$ begin perform count(*) from storage.objects where bucket_id = 'install-videos';
+  perform t.ok('customers see no file of the private video bucket', (select count(*) = 0 from storage.objects where bucket_id = 'install-videos'));
+exception when insufficient_privilege then perform t.ok('customers see no file of the private video bucket', true); end $$;
 do $$ begin perform count(*) from public.configurations; perform t.ok('customers cannot read the tables', false);
 exception when insufficient_privilege then perform t.ok('customers cannot read the tables', true); end $$;
 do $$ begin perform count(*) from public.shares; perform t.ok('customers cannot list links', false);
@@ -117,11 +135,11 @@ do $$ declare k text; begin select token into k from tok;
   perform t.ok('quote requests per link are limited (5)', false);
 exception when program_limit_exceeded then perform t.ok('quote requests per link are limited (5)', true); end $$;
 reset role;
-select t.ok('link views are counted', (select view_count >= 2 from public.shares limit 1));
+select t.ok('link views are counted', (select view_count >= 2 from public.shares where customer_label = 'Precision Parts Ltd'));
 
 -- 7 revocation and expiry are enforced on the server
 select t.as_user('00000000-0000-0000-0000-00000000000b', 'bruno@aeroex.com'); set role authenticated;
-select public.revoke_share((select id from public.shares limit 1));
+select public.revoke_share((select id from public.shares where customer_label = 'Precision Parts Ltd'));
 reset role; select t.as_anon(); set role anon;
 select t.ok('a revoked link is rejected', (select public.get_shared_configuration(token) ->> 'reason' = 'revoked' from tok));
 do $$ declare k text; begin select token into k from tok; perform public.request_quote_from_share(k, 'Sam Ortiz', 'Precision Parts Ltd', 'sam@precision.example');
@@ -129,11 +147,26 @@ do $$ declare k text; begin select token into k from tok; perform public.request
 exception when insufficient_privilege then perform t.ok('a revoked link cannot request quotes', true); end $$;
 reset role;
 select t.as_user('00000000-0000-0000-0000-00000000000a', 'alice@aeroex.com'); set role authenticated;
-create temp table tok2 as select * from public.create_share((select id from public.configurations limit 1), 'Expiry test', 1);
-grant select on tok2 to anon;
+create temp table tok2 as select * from public.create_share((select id from public.configurations limit 1), 'Expiry test');
+grant select on tok2 to anon, service_role;
 reset role;
-update public.shares set created_at = now() - interval '2 days', expires_at = now() - interval '1 day' where customer_label = 'Expiry test';
+update public.shares set created_at = now() - interval '7 days 1 second', expires_at = now() - interval '1 second' where customer_label = 'Expiry test';
 select t.as_anon(); set role anon;
-select t.ok('an expired link is rejected', (select public.get_shared_configuration(token) ->> 'reason' = 'expired' from tok2));
+select t.ok('a link is rejected one second after its 7 days', (select public.get_shared_configuration(token) ->> 'reason' = 'expired' from tok2));
+reset role;
+-- 8 the video-signing function (Edge Function, service role): only for links valid now
+set role service_role;
+select t.ok('video for a valid link: its file', (select (public.share_video(token) ->> 'path') = 'install-offset-pedestal.mp4' from tok3));
+select t.ok('no video for a revoked link', (select (public.share_video(token) ->> 'reason') = 'revoked' from tok));
+select t.ok('no video for an expired link', (select (public.share_video(token) ->> 'reason') = 'expired' from tok2));
+reset role;
+-- 9 the private bucket: employees can read its files (signed URLs for the SEND VIDEO preview), others cannot
+insert into storage.objects (bucket_id, name) values ('install-videos', 'install-standard.mp4');
+select t.ok('the video bucket is private', (select not public from storage.buckets where id = 'install-videos'));
+select t.as_user('00000000-0000-0000-0000-00000000000a', 'alice@aeroex.com'); set role authenticated;
+select t.ok('employees can read the installation videos', (select count(*) = 1 from storage.objects where bucket_id = 'install-videos'));
+reset role;
+select t.as_user('00000000-0000-0000-0000-00000000000c', 'mallory@gmail.com'); set role authenticated;
+select t.ok('non-employees cannot read the installation videos', (select count(*) = 0 from storage.objects where bucket_id = 'install-videos'));
 reset role;
 select count(*) filter (where ok) as passed, count(*) as total from t.results;

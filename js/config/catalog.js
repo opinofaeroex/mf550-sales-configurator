@@ -36,10 +36,14 @@ export const MOUNTINGS = Object.freeze([
   { id: 'machine-stand', code: 'MACH', label: 'Machine Stand', long: 'Machine Stand', ref: 'AEROEX_Base6', kits: ['M05SIK-0163-XC', 'M05SIK-0011-XC'], asset: 'base-machine-stand', procedure: 'install-machine-stand' },
 ].map((m) => Object.freeze({ ...m, kits: Object.freeze(m.kits), card: `assets/ui/card-${m.id}.png`, image: `assets/ui/product-${m.id}.png` })));
 
-/** HEPA filtration: one of the two is always selected. */
+/**
+ * HEPA filtration: one of the two is always selected. The two filters differ in depth (AEROEX ERP, Suppliers workbook):
+ * MF55-F004 "HEPA 95%", 14.25 × 14.25 × 4 in, gasket upstream; MF55-F005 "HEPA 99.99%", 14.25 × 14.25 × 8 in, gasket
+ * and metal screen. Both seat on the unit's Filter Base.
+ */
 export const HEPA = Object.freeze([
-  Object.freeze({ id: 'h95', code: 'H95', label: '95%', efficiency: 95, asset: 'hepa-95' }),
-  Object.freeze({ id: 'h99', code: 'H99', label: '99%', efficiency: 99, asset: 'hepa-99' }),
+  Object.freeze({ id: 'h95', code: 'H95', label: '95%', efficiency: 95, asset: 'hepa-95', size: '14.25 × 14.25 × 4 in' }),
+  Object.freeze({ id: 'h99', code: 'H99', label: '99%', efficiency: 99, asset: 'hepa-99', size: '14.25 × 14.25 × 8 in' }),
 ]);
 
 /** Carbon Filter Unit: optional, independent of the HEPA option (it never replaces it). */
@@ -53,9 +57,11 @@ export const DEFAULT_CONFIG = Object.freeze({ mounting: 'standard', hepa: 'h95',
 /**
  * Assets: what each id is, where it comes from and whether it exists yet. `preview` = the URL the app loads now
  * (the Mist-Fit 550 model the assembly app already publishes; the base display meshes in this site, public until the
- * private storage exists — agreed with AEROEX); `storage` = the path in the private bucket (Phase 4).
+ * private storage exists — agreed with AEROEX — and the HEPA filter display meshes under the same rule); `storage` =
+ * the path in the private bucket (Phase 4).
  * `status: 'pending'` = the file has not been supplied: the app shows "model pending" and never draws a stand-in shape;
- * `status: 'in-product'` = the part is already in the Mist-Fit 550 model (shown from there, never loaded twice).
+ * `status: 'position-pending'` = the model is supplied but where it mounts on the unit is not known yet: it is not drawn
+ * on the unit (no invented position) and the app says so.
  */
 const ASSEMBLY_APP = 'https://opinofaeroex.github.io/mf550-assembly/public/';
 export const ASSETS = Object.freeze({
@@ -74,6 +80,9 @@ export const ASSETS = Object.freeze({
         [-0.0889, -0.30166, -0.19382], [-0.0889, -0.30166, 0.19382], [-0.2921, -0.30166, -0.19382], [-0.2921, -0.30166, 0.19382],
       ].map((p) => Object.freeze(p))),
     }),
+    // the HEPA filter that is part of the unit CAD (HepaFilter, item 70 = the 99 % filter): hidden while the selected
+    // filter's own model is shown, so the unit never holds two filters
+    hepaNode: 'n51',
   }),
   // the demonstration CNC lathe of the installation view (Phase 3): the supplied look-alike of a DN Solutions PUMA
   // TT1800SY with demonstration openings and hoses per mounting (pipeline/cnc_demo.py); `data` = placements + checks.
@@ -91,16 +100,37 @@ export const ASSETS = Object.freeze({
     preview: `assets/models/bases/${m.id}.glb`, manifest: `data/bases/${m.id}.json`, storage: `models/bases/${m.id}.glb`,
     frame: Object.freeze({ units: 'm', up: 'Y', origin: 'seat', front: '+Z' }),
   })])),
-  // HEPA: the 95 % and 99 % elements have the same geometry; only the media grade differs (AEROEX, 17 Dec 2026). The
-  // element is part of the Mist-Fit 550 CAD at its real position (HepaFilter: Pleated Filter Element 70.2 in housing
-  // 70.1 / 70.3, gasket 70.14), so it is shown from the unit model — never drawn twice. `nodes` = its GLB nodes.
-  ...Object.fromEntries(['95', '99'].map((g) => [`hepa-${g}`, Object.freeze({
-    kind: 'hepa', status: 'in-product', label: `HEPA element ${g}%`, grade: `${g} %`,
-    source: 'Pleated Filter Element 70.2 in the MF-550-210-B CAD (same element for 95 % and 99 %, media grade differs)',
-    preview: null, storage: null, nodes: Object.freeze(['n64', 'n52', 'n53', 'n65']), element: 'n64',
-  })])),
-  'carbon-unit': Object.freeze({ kind: 'carbon', status: 'pending', label: 'Carbon Filter Unit', source: 'Model and mounting position to be supplied by AEROEX', preview: null, storage: 'models/filters/carbon-unit.glb' }),
+  // HEPA filters: display meshes made from the AEROEX filter STEP files by pipeline/convert_filter.py, in the unit CAD
+  // frame (frame 'unit': the scene gives them the unit's transform). 99 %: MF05-F005-C, the same filter as the unit
+  // CAD's HepaFilter, placed on its 10 blind rivets (bounding box within 0.01 mm). 95 %: MF05-F004-B, gasket face down
+  // on the face the unit's Filter Gasket sits on, centred on it. `manifest` = placement and checks (data/filters/).
+  'hepa-95': Object.freeze({
+    kind: 'hepa', status: 'available', label: 'HEPA Filter 95%', frame: 'unit', size: '14.25 × 14.25 × 4 in', erp: 'MF55-F004',
+    source: 'MF05-F004-B STEP (AEROEX, SolidWorks 2022), converted by pipeline/convert_filter.py',
+    preview: 'assets/models/filters/hepa-95.glb', manifest: 'data/filters/hepa-95.json', storage: 'models/filters/hepa-95.glb',
+  }),
+  'hepa-99': Object.freeze({
+    kind: 'hepa', status: 'available', label: 'HEPA Filter 99%', frame: 'unit', size: '14.25 × 14.25 × 8 in', erp: 'MF55-F005',
+    source: 'MF05-F005-C STEP (AEROEX, SolidWorks 2022), converted by pipeline/convert_filter.py',
+    preview: 'assets/models/filters/hepa-99.glb', manifest: 'data/filters/hepa-99.json', storage: 'models/filters/hepa-99.glb',
+  }),
+  // Carbon Filter Unit: model supplied (MF05-F011-XD, 14.5 × 13.25 × 4.44 in); its mounting position on the Mist-Fit 550
+  // is not in the supplied CAD — to be confirmed by AEROEX before it is drawn on the unit.
+  'carbon-unit': Object.freeze({
+    kind: 'carbon', status: 'position-pending', label: 'Carbon Filter Unit', size: '14.5 × 13.25 × 4.44 in',
+    source: 'MF05-F011-XD STEP (AEROEX, SolidWorks 2022), converted by pipeline/convert_filter.py; mounting position to be confirmed by AEROEX',
+    // its display mesh is not published while it is not shown (kept out of this public repository)
+    preview: null, manifest: 'data/filters/carbon.json', storage: 'models/filters/carbon.glb',
+  }),
 });
+
+/** Why an asset is not drawn yet (null when it is drawn). */
+export function pendingReason(id) {
+  const st = ASSETS[id] && ASSETS[id].status;
+  if (st === 'pending') return 'CAD to be supplied by AEROEX';
+  if (st === 'position-pending') return 'mounting position to be confirmed by AEROEX';
+  return null;
+}
 
 const byId = (list, id) => list.find((x) => x.id === id) || null;
 export const mountingOf = (id) => byId(MOUNTINGS, id);
@@ -155,6 +185,6 @@ export function resolve(c) {
     labels: { mounting: m.label, mountingLong: m.long, kits: m.kits.join(' + '), hepa: `HEPA ${h.label}`, carbon: c.carbon ? 'Included' : 'Not included' },
     slots: { product: slot(PRODUCT.asset), base: slot(m.asset), hepa: slot(h.asset), carbon: slot(k.asset) },
     procedure: m.procedure,
-    pending: [m.asset, h.asset, k.asset].filter((a) => a && !['available', 'in-product'].includes(ASSETS[a].status)),
+    pending: [m.asset, h.asset, k.asset].filter((a) => a && ASSETS[a].status !== 'available'),
   };
 }

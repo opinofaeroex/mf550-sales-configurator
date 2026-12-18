@@ -1,0 +1,6 @@
+{
+ "bucket": "install-videos",
+ "status": "on-hold",
+ "note": "The six installation videos rendered for v0.5 are being revised (AEROEX, 18 Dec 2026): not published, not in the bucket. tools/render_videos.cjs writes the revised set here; set js/config/media.js to 'ready' once AEROEX approves them.",
+ "videos": {}
+}

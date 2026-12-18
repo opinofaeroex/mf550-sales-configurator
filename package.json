@@ -1,6 +1,6 @@
 {
   "name": "mf550-sales-configurator",
-  "version": "0.4.0",
+  "version": "0.6.0",
   "private": true,
   "description": "AEROEX Mist-Fit 550 sales configurator, CNC installation viewer and customer presentation (internal).",
   "scripts": {
@@ -12,8 +12,11 @@
     "test:all": "node tests/smoke.cjs && node tests/backend.cjs && node tests/media.cjs && bash supabase/tests/run.sh",
     "convert:cnc": "python3 -I pipeline/convert_cnc.py",
     "build:bases": "bash pipeline/build_bases.sh",
+    "build:filters": "bash pipeline/build_filters.sh",
     "build:cnc-demo": "python3 -I pipeline/cnc_demo.py",
-    "render:thumbs": "node tools/render_thumbs.cjs"
+    "render:thumbs": "node tools/render_thumbs.cjs",
+    "build:videos": "node tools/render_videos.cjs",
+    "build:names": "python3 -I pipeline/component_names.py"
   },
   "devDependencies": {
     "playwright": "^1.50.0"

@@ -54,10 +54,11 @@ export class Viewer {
 
     this.home = { position: new THREE.Vector3(2.6, 1.55, 3.3), target: new THREE.Vector3(0, 0.4, 0) };
     this.frames = 0; this.needs = true;
+    this.afterRender = new Set();                                  // overlays drawn over the canvas (selection label)
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(container);
     this.resize();
     this.resetCamera(false);
-    const loop = () => { if (this.disposed) return; requestAnimationFrame(loop); if (this.xrActive) return; if (this.controls.update() || this.needs) this.render(); };
+    const loop = () => { if (this.disposed) return; requestAnimationFrame(loop); if (this.xrActive || this.manual) return; if (this.controls.update() || this.needs) this.render(); };
     loop();
   }
 
@@ -73,6 +74,25 @@ export class Viewer {
     this.needs = false;
     this.renderer.render(this.scene, this.camera);
     this.frames++;
+    for (const fn of this.afterRender) fn();
+  }
+
+  /**
+   * Distance from `target` along `dir` (unit) at which every corner of `box` is inside the view, with `margin`
+   * (0.9 = 10 % free at the tightest edge). Uses the real box corners, not its bounding sphere, so a long machine
+   * fills a wide view.
+   */
+  fitDistance(box, target, dir, margin = 0.9) {
+    const cam = this.camera, up = new THREE.Vector3(0, 1, 0);
+    const right = new THREE.Vector3().crossVectors(up, dir).normalize(), camUp = new THREE.Vector3().crossVectors(dir, right).normalize();
+    const tv = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * margin, th = tv * cam.aspect;
+    let d = 0;
+    for (let i = 0; i < 8; i++) {
+      const c = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(target);
+      const along = c.dot(dir);
+      d = Math.max(d, along + Math.abs(c.dot(right)) / th, along + Math.abs(c.dot(camUp)) / tv);
+    }
+    return d;
   }
 
   resize() {
@@ -105,8 +125,12 @@ export class Viewer {
   /** Back to the default view (the Reset view button). */
   resetCamera(animate = true) { this.moveTo(this.home, animate); }
 
+  /** Drop the orbit controls' leftover drag momentum (damping), so an app camera move lands exactly where it was sent. */
+  stopInertia() { const c = this.controls, d = c.enableDamping; c.enableDamping = false; c.update(); c.enableDamping = d; }
+
   moveTo({ position, target }, animate = true) {
     this.moves = (this.moves || 0) + 1;                            // camera moves made by the app (tests)
+    this.stopInertia();
     if (!animate) { this.camera.position.copy(position); this.controls.target.copy(target); this.controls.update(); this.requestRender(); return; }
     const p0 = this.camera.position.clone(), t0 = this.controls.target.clone(), start = performance.now(), dur = 650;
     const id = (this.moveId = (this.moveId || 0) + 1);

@@ -1,0 +1,16 @@
+# Supabase project configuration, used by the Supabase GitHub integration ("Deploy to production", branch main):
+# on every push to main it applies new migrations (supabase/migrations), the storage bucket and the Edge Function
+# declared here. Auth settings (Google provider, redirect URLs) are set in the dashboard (docs/BACKEND.md).
+project_id = "mf550-sales-configurator"
+
+# Private bucket of the six installation videos (files are uploaded in the dashboard, never committed).
+[storage.buckets.install-videos]
+public = false
+file_size_limit = "50MiB"
+allowed_mime_types = ["video/mp4"]
+
+# Signed URL to the video of a valid customer link. No JWT check: customers have no account; the link token is
+# checked by the function (public.share_video).
+[functions.share-video]
+enabled = true
+verify_jwt = false

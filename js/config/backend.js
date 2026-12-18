@@ -7,7 +7,7 @@
  * Fill in from Supabase → Project Settings → API (see docs/BACKEND.md), commit, and GitHub Pages serves the change.
  */
 export const BACKEND = Object.freeze({
-  url: '',            // e.g. https://abcdefghijklmnop.supabase.co
-  anonKey: '',        // the "anon" / publishable key
+  url: 'https://avdgtsaavorahzapebfk.supabase.co',              // project MistFit-550_SalesConfigurator (org AEROEX)
+  anonKey: 'sb_publishable_v1HU0jN1WZzeXYD1OQ_4Fg_LmmDjNey',     // publishable key: public by design, RLS decides
   employeeDomain: 'aeroex.com',
 });

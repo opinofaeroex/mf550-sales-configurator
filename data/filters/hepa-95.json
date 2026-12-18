@@ -1,0 +1,113 @@
+{
+ "source": "MF05-F004-B.STEP",
+ "stepBodies": "solid",
+ "sizeInches": [
+  14.25,
+  14.25,
+  4.0
+ ],
+ "sizeMm": [
+  362.0,
+  101.6,
+  362.0
+ ],
+ "frame": {
+  "units": "m",
+  "up": "Y",
+  "front": "+X",
+  "of": "Mist-Fit 550 CAD (MF-550-210-B)"
+ },
+ "rotation": [
+  [
+   1,
+   0,
+   0
+  ],
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   0,
+   0,
+   1
+  ]
+ ],
+ "translation": [
+  -0.18969,
+  0.183401,
+  -0.000267
+ ],
+ "placement": {
+  "method": "gasket face on the face the unit CAD Filter Gasket (n65) sits on, centred on n65",
+  "gasketEnd": "min",
+  "gasketThicknessMm": 6.35,
+  "seatY": 0.129426,
+  "topY": 0.231026,
+  "unitHepaTopY": 0.338976,
+  "gapToFilterClampMm": 100.0,
+  "ridgesFollow": "hepa-99.json"
+ },
+ "bounds": {
+  "min": [
+   -0.37066,
+   0.12943,
+   -0.18124
+  ],
+  "max": [
+   -0.00872,
+   0.23103,
+   0.18071
+  ]
+ },
+ "ridgesAlong": 0,
+ "nodes": [
+  {
+   "name": "housing",
+   "bodies": 1,
+   "triangles": 24,
+   "min": [
+    -0.37066,
+    0.13578,
+    -0.18124
+   ],
+   "max": [
+    -0.00872,
+    0.23103,
+    0.18071
+   ]
+  },
+  {
+   "name": "element",
+   "bodies": 1,
+   "triangles": 1460,
+   "min": [
+    -0.35162,
+    0.13578,
+    -0.16219
+   ],
+   "max": [
+    -0.02777,
+    0.23103,
+    0.16166
+   ]
+  },
+  {
+   "name": "gasket",
+   "bodies": 1,
+   "triangles": 32,
+   "min": [
+    -0.36749,
+    0.12943,
+    -0.17807
+   ],
+   "max": [
+    -0.01189,
+    0.13578,
+    0.17753
+   ]
+  }
+ ],
+ "colours": "unit CAD HepaFilter part colours"
+}

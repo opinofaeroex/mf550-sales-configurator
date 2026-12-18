@@ -11,7 +11,10 @@ const DESKTOP_MIN_W = 1181;
 
 function overflows() {
   const de = document.documentElement;
-  if (de.scrollHeight > window.innerHeight + 1 || de.scrollWidth > window.innerWidth + 1) return true;
+  if (de.scrollHeight > window.innerHeight || de.scrollWidth > window.innerWidth + 1) return true;
+  for (const sel of ['.side-right', '.carousel', '.side-left']) {            // nothing may end below the window, not even by a fraction of a pixel
+    const el = document.querySelector(sel); if (el && el.getBoundingClientRect().bottom > window.innerHeight) return true;
+  }
   for (const sel of ['.side-left', '.side-right']) {
     const el = document.querySelector(sel); if (el && el.scrollHeight > el.clientHeight + 1) return true;
   }

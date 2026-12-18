@@ -1,0 +1,12 @@
+# Only the static app is deployed (no build step). Development, pipeline and test files stay out.
+node_modules
+tests
+pipeline
+tools
+supabase
+docs
+*.md
+!README.md
+package.json
+package-lock.json
+.gitignore

@@ -7,7 +7,7 @@ right accounts. Nothing below needs a secret in the repository.
 
 | What | Where it lives | Public? |
 | --- | --- | --- |
-| Project URL, anon (publishable) key | `js/config/backend.js` | Yes, by design: every rule is enforced by the database |
+| Project URL, publishable key | `js/config/backend.js` | Yes, by design: every rule is enforced by the database |
 | Google OAuth client secret | Supabase dashboard (Google provider) | **No**: never in the repository |
 | `service_role` key, database password | Supabase dashboard only | **No**: never in the repository, never needed by the app |
 
@@ -20,8 +20,13 @@ right accounts. Nothing below needs a secret in the repository.
 
 ## 2. Create the database
 
-Either paste `supabase/migrations/20261217000000_sales_configurator.sql` into **SQL Editor** and **Run**, or with the
-Supabase CLI:
+**AEROEX setup (project `MistFit-550_SalesConfigurator`, ref `avdgtsaavorahzapebfk`):** the project is connected to
+this GitHub repository with **Deploy to production** on `main` (Project Settings → Integrations → GitHub). Every push
+to `main` applies new migrations from `supabase/migrations`, creates the bucket and deploys the Edge Function declared
+in `supabase/config.toml`. Nothing to paste by hand.
+
+Without the GitHub integration: paste `supabase/migrations/20261217000000_sales_configurator.sql` into **SQL Editor**
+and **Run**, or with the Supabase CLI:
 
 ```bash
 supabase link --project-ref <project-ref>
@@ -34,15 +39,19 @@ This creates:
 | --- | --- |
 | `configurations` | Saved configurations (`CFG-YYYY-NNNNN`), selection, key, CAD asset references, owner |
 | `quote_requests` | Quote requests (`Q-YYYY-NNNNN`) from employees or through a customer link; content is fixed once sent, only `status` changes |
-| `shares` | Customer links: SHA-256 of the token (the token itself is never stored), expiry (1–7 days), revocation, view and quote counters |
+| `shares` | Customer links: SHA-256 of the token (the token itself is never stored), expiry exactly 7 days after creation, the installation video of the configuration's mounting, revocation, view and quote counters |
 | `is_employee()` | Signed in **and** email exactly `@aeroex.com` **and** signed in with Google. Used by every Row Level Security policy |
-| `create_share`, `revoke_share` | Employees only. The token is returned once, to the employee who created the link |
+| `create_share`, `revoke_share` | Employees only. The token is returned once, to the employee who created the link; the server picks the video from the saved mounting |
+| `share_video` | Service role only (the `share-video` Edge Function): the video file of a link that is valid now |
+| bucket `install-videos` | Private storage for the six installation videos; employees may read (signed URLs), nobody else |
 | `get_shared_configuration` | Anyone with a token: checks hash, expiry and revocation on the server; returns only the public fields |
 | `request_quote_from_share` | Anyone with a valid token: checks the link again; at most 5 quote requests per link |
 | `hook_before_user_created` | Optional Auth hook (step 4) |
 
 Row Level Security is on for all three tables; customers (`anon`) have no table access at all, only the two functions.
-The rules are tested on a local PostgreSQL with `npm run test:db` (34 checks; see `supabase/tests/`).
+A configuration that has customer links keeps its mounting and filters (its links and videos stay correct); its title
+and notes can still be updated. The rules are tested on a local PostgreSQL with `npm run test:db` (46 checks; see
+`supabase/tests/`).
 
 ## 3. Google Workspace sign-in
 
@@ -67,6 +76,23 @@ In Supabase:
 The app asks Google for the `aeroex.com` hosted domain (`hd`) and uses the PKCE flow. That is only a convenience:
 **who is an employee is decided by the database** (`is_employee()`), and the app signs out any account the database
 does not accept.
+
+## 3b. Installation videos (private bucket + Edge Function)
+
+**On hold (v0.6):** the videos are being revised. Do not upload the v0.5 renders. Until the revised set is approved,
+`js/config/media.js` keeps SEND VIDEO off and the customer page without a video section; the bucket and the Edge
+Function can be created now (steps 1 and 3) and stay unused.
+
+1. The migration creates the private bucket **install-videos** (MP4 only, 50 MB per file).
+2. *(When the revised videos are approved.)* **Storage → install-videos → Upload**: the six files `install-standard.mp4`, `install-pedestal.mp4`,
+   `install-offset-pedestal.mp4`, `install-side-mount.mp4`, `install-floor-stand.mp4`, `install-machine-stand.mp4`
+   (made by `node tools/render_videos.cjs <folder>`; their sizes and SHA-256 are in `data/videos.json`). Then set
+   `status: 'ready'` in `js/config/media.js`.
+3. The Edge Function **share-video** (`supabase/functions/share-video/index.ts`) is deployed by the GitHub integration
+   with **Verify JWT** off (`supabase/config.toml`): customers have no account; the function checks the link token
+   itself (through `public.share_video`) and signs a URL valid for at most one hour and never past the link's expiry.
+   The secret key it uses is the function's own environment variable. (Without the integration: Edge Functions →
+   Deploy a new function → Via editor, paste the file, turn Verify JWT off.)
 
 ## 4. Optional: refuse non-AEROEX accounts at sign-up
 
@@ -93,10 +119,12 @@ Commit it; GitHub Pages publishes it within a minute. The header then shows **Si
 1. Sign in with an @aeroex.com Google account: your name appears; Save, Request a Quote and Saved are enabled.
 2. Try a personal Google account (if the consent screen is not Internal): it must be refused and signed out.
 3. **Save Configuration**: the reference `CFG-…` comes from the server. **Create customer link**: copy the link.
-4. Open the link in a private window: the configuration is shown read-only, with installation, video and AR, and
-   **Request a Quote**. Send a test request; the reference `Q-…` comes from the server.
-5. Back in **Saved → Links**, revoke the link; reload the private window: "This presentation is no longer available".
-6. In Supabase → Table Editor, `quote_requests` shows both test requests.
+4. **SEND VIDEO** (once the videos are released): the video of the selected mounting plays; **Create 7-day link**
+   returns a link. While the videos are on hold the button is disabled and says why.
+5. Open a link in a private window: the configuration is shown read-only (with its installation video once released),
+   the installation view and AR, and **Request a Quote**. Send a test request; the reference `Q-…` comes from the server.
+6. Back in **Saved → Links**, revoke the link; reload the private window: "This presentation is no longer available".
+7. In Supabase → Table Editor, `quote_requests` shows both test requests.
 
 ## Where quote requests go
 

@@ -1,4 +1,4 @@
-import { ASSETS, CARBON, HEPA, MOUNTINGS, PRODUCT } from '../config/catalog.js';
+import { ASSETS, CARBON, HEPA, MOUNTINGS, PRODUCT, pendingReason } from '../config/catalog.js';
 
 const ICONS = {
   shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
@@ -55,9 +55,12 @@ export function optionGroup(el, store, field) {
     input.addEventListener('change', () => store.set({ [field]: field === 'carbon' ? o.id === true : o.id }));
     const dot = document.createElement('span'); dot.className = 'opt-dot'; dot.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span'); text.textContent = o.label;
-    if (o.asset && ASSETS[o.asset].status === 'in-product') {
-      const n = document.createElement('small'); n.className = 'opt-note is-ok'; n.textContent = 'Shown in 3D · same element, media grade'; text.append(n);
-    } else if (o.asset && ASSETS[o.asset].status !== 'available') {
+    const st = o.asset && ASSETS[o.asset].status;
+    if (field === 'hepa' && st === 'available') {
+      const n = document.createElement('small'); n.className = 'opt-note is-ok'; n.textContent = `${o.size.replace(/^.* × /, '')} deep · shown in 3D`; text.append(n);
+    } else if (st === 'position-pending') {
+      const n = document.createElement('small'); n.className = 'opt-note'; n.textContent = 'Mounting position to be confirmed'; text.append(n);
+    } else if (st && st !== 'available') {
       const n = document.createElement('small'); n.className = 'opt-note'; n.textContent = '3D model pending'; text.append(n);
     }
     lab.append(input, dot, text);
@@ -97,12 +100,12 @@ export function summaryPanel(store, toast, onChange = () => {}) {
     $('sum-hepa').textContent = v.labels.hepa.replace('HEPA ', '');
     $('sum-carbon').textContent = v.labels.carbon;
     $('sum-key').textContent = v.key;
-    const pend = v.pending.map((a) => ASSETS[a].label);
+    const pend = v.pending.map((a) => `${ASSETS[a].label} (${pendingReason(a)})`);
     const p = $('sum-pending'); p.hidden = !pend.length;
-    p.textContent = pend.length ? `3D model pending (CAD to be supplied by AEROEX): ${pend.join(', ')}.` : '';
+    p.textContent = pend.length ? `Not shown in 3D yet: ${pend.join('; ')}.` : '';
     const vp = $('vp-pending'); vp.hidden = !pend.length;
     vp.innerHTML = '';
-    if (pend.length) { const b = document.createElement('b'); b.textContent = 'Not shown in 3D yet: '; vp.append(b, `${pend.join(' · ')} (CAD pending)`); }
+    if (pend.length) { const b = document.createElement('b'); b.textContent = 'Not shown in 3D yet: '; vp.append(b, pend.join(' · ')); }
     onChange();                                                    // the panel's height may have changed: re-fit the layout
   });
   $('btn-copy-key').addEventListener('click', async () => {

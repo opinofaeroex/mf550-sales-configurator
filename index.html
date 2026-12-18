@@ -48,6 +48,7 @@
         <button class="vp-btn" id="btn-filter-view" type="button" title="Show the HEPA filter inside the unit" aria-label="Show the HEPA filter inside the unit" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" stroke-dasharray="3 2"/><path d="M8 9h8M8 12h8M8 15h8"/></svg></button>
       </div>
       <div class="vp-hint">Drag to rotate · scroll to zoom · right-drag to pan</div>
+      <div class="sel-layer" id="sel-layer" aria-hidden="false"></div>
       <div class="inst-card" id="inst-card" hidden aria-live="polite">
         <div class="inst-kicker" id="inst-kicker">Installation · step 1 of 5</div>
         <b class="inst-title" id="inst-title"></b>
@@ -55,10 +56,13 @@
         <p class="inst-note" id="inst-note"></p>
       </div>
       <div class="inst-bar" id="inst-bar" hidden>
-        <button class="inst-btn" id="inst-prev" type="button" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="inst-progress" id="inst-progress" role="progressbar" aria-label="Installation progress" aria-valuemin="0" aria-valuemax="100"></div>
+        <button class="inst-btn" id="inst-prev" type="button" aria-label="Previous stage" title="Previous stage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <ol class="inst-steps" id="inst-steps"></ol>
-        <button class="inst-btn" id="inst-next" type="button" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="inst-btn" id="inst-next" type="button" aria-label="Next stage" title="Next stage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button class="inst-btn inst-play" id="inst-play" type="button">Play</button>
+        <button class="inst-btn" id="inst-replay" type="button" aria-label="Replay this stage" title="Replay this stage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
+        <button class="inst-btn" id="inst-focus" type="button" aria-label="Refocus the camera on the stage" title="Refocus the camera on the stage" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
         <label class="inst-toggle"><input type="checkbox" id="inst-explode"> Exploded</label>
       </div>
       <div class="vp-loading" id="vp-loading" role="status"><span class="spinner" aria-hidden="true"></span><span id="vp-loading-text">Loading the Mist-Fit 550 model…</span></div>
@@ -85,7 +89,7 @@
         <div class="actions-grid">
           <button class="btn" id="btn-install" type="button" aria-pressed="false">View Installation</button>
           <button class="btn" id="btn-ar" type="button" disabled>View in AR</button>
-          <button class="btn" id="btn-video" type="button" disabled>Create Video</button>
+          <button class="btn" id="btn-send-video" type="button" disabled>SEND VIDEO</button>
           <button class="btn" id="btn-save" type="button" disabled>Save Configuration</button>
         </div>
         <button class="btn-link" id="btn-saved" type="button" disabled>Saved configurations &amp; customer links</button>

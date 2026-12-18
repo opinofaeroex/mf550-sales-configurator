@@ -1,0 +1,119 @@
+{
+ "source": "MF05-F011-XD.STEP",
+ "stepBodies": "shell",
+ "sizeInches": [
+  14.5,
+  13.25,
+  4.44
+ ],
+ "sizeMm": [
+  368.3,
+  336.6,
+  112.7
+ ],
+ "frame": {
+  "units": "m",
+  "of": "STEP, centred (not placed)"
+ },
+ "rotation": [
+  [
+   1,
+   0,
+   0
+  ],
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   0,
+   0,
+   1
+  ]
+ ],
+ "translation": [
+  -0.000102,
+  -0.000267,
+  0.0
+ ],
+ "placement": {
+  "method": "not placed: mounting position on the Mist-Fit 550 to be confirmed by AEROEX (STEP frame, centred)"
+ },
+ "bounds": {
+  "min": [
+   -0.18414,
+   -0.16828,
+   -0.05636
+  ],
+  "max": [
+   0.18414,
+   0.16828,
+   0.05636
+  ]
+ },
+ "ridgesAlong": 0,
+ "nodes": [
+  {
+   "name": "housing",
+   "bodies": 2,
+   "triangles": 1952,
+   "min": [
+    -0.18414,
+    -0.1524,
+    -0.0508
+   ],
+   "max": [
+    0.18414,
+    0.1524,
+    0.0508
+   ]
+  },
+  {
+   "name": "rails",
+   "bodies": 2,
+   "triangles": 1600,
+   "min": [
+    -0.15241,
+    -0.16828,
+    -0.05636
+   ],
+   "max": [
+    0.15241,
+    0.16828,
+    0.05636
+   ]
+  },
+  {
+   "name": "element",
+   "bodies": 1,
+   "triangles": 4696,
+   "min": [
+    -0.1778,
+    -0.14922,
+    -0.04762
+   ],
+   "max": [
+    0.1778,
+    0.14923,
+    0.04763
+   ]
+  },
+  {
+   "name": "rivets",
+   "bodies": 16,
+   "triangles": 5656,
+   "min": [
+    -0.17775,
+    -0.15405,
+    -0.04441
+   ],
+   "max": [
+    0.17775,
+    0.15405,
+    0.0444
+   ]
+  }
+ ],
+ "colours": "unit CAD HepaFilter part colours; carbon element dark grey (display colour)"
+}

@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { configured, messageOf } from './backend/client.js';
-import { getShared, requestQuoteFromShare } from './backend/api.js';
-import { PRODUCT, ASSETS, resolve, validate } from './config/catalog.js';
+import { getShared, requestQuoteFromShare, sharedVideoUrl } from './backend/api.js';
+import { PRODUCT, ASSETS, resolve, validate, pendingReason } from './config/catalog.js';
+import { videosReady } from './config/media.js';
 import { Viewer } from './scene/Viewer.js';
 import { AssetLibrary } from './scene/AssetLibrary.js';
 import { ProductScene } from './scene/ProductScene.js';
 import { InstallationView } from './install/InstallationView.js';
 import { installationPanel } from './ui/installation.js';
 import { mediaUi } from './ui/media.js';
+import { componentLabels } from './ui/selection.js';
 import { openDialog, closeDialog, quoteFields, validateQuote } from './ui/backendUi.js';
 
 /**
@@ -52,8 +54,8 @@ async function main() {
   $('sum-hepa').textContent = view.labels.hepa.replace('HEPA ', '');
   $('sum-carbon').textContent = view.labels.carbon;
   $('sum-key').textContent = view.key;
-  const pend = view.pending.map((a) => ASSETS[a].label);
-  $('sum-pending').hidden = !pend.length; $('sum-pending').textContent = pend.length ? `Not shown in 3D yet: ${pend.join(', ')}.` : '';
+  const pend = view.pending.map((a) => `${ASSETS[a].label} (${pendingReason(a)})`);
+  $('sum-pending').hidden = !pend.length; $('sum-pending').textContent = pend.length ? `Not shown in 3D yet: ${pend.join('; ')}.` : '';
   const contact = $('p-contact'), a = document.createElement('a');
   a.href = `mailto:${data.contact.email}?subject=${encodeURIComponent(`Mist-Fit 550 ${view.key}`)}`; a.textContent = data.contact.email;
   const b = document.createElement('b'); b.textContent = data.contact.name;
@@ -66,11 +68,23 @@ async function main() {
   product.apply(view).then(() => $('vp-loading').classList.add('is-done')).catch((e) => {
     console.error('[scene]', e); $('vp-loading').classList.add('is-error'); $('vp-loading-text').textContent = 'The 3D model could not be loaded. Check the connection and reload.';
   });
-  $('btn-view-reset').addEventListener('click', () => viewer.resetCamera(true));
+  $('btn-view-reset').addEventListener('click', () => (window.presentation.install && window.presentation.install.active ? window.presentation.install.focus(true) : viewer.resetCamera(true)));
   $('btn-filter-view').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); product.setFilterView(on); });
   const install = new InstallationView({ viewer, product, library, store });
   installationPanel(install, store, toast);
-  mediaUi({ store, library, viewer, product, toast });
+  const selection = componentLabels({ viewer, product, install, store, layer: $('sel-layer') });
+  mediaUi({ store, viewer, product, toast });
+
+  // the installation video of this link's mounting: a short-lived URL signed by the server for this valid link only.
+  // While the videos are on hold (js/config/media.js) the section is removed and the server is never asked.
+  const vEl = $('p-video'), vStat = $('p-video-status');
+  if (!videosReady()) document.querySelector('.p-video').remove();
+  else sharedVideoUrl(token).then((r) => {
+    if (!r || !r.ok) { vStat.className = 'dlg-status is-error'; vStat.textContent = 'The installation video is not available. Please contact your AEROEX contact.'; return; }
+    vEl.src = r.url; vEl.hidden = false;
+    vStat.textContent = `${view.labels.mountingLong} installation · demonstration machine and layout`;
+    vEl.addEventListener('error', () => { vStat.className = 'dlg-status is-error'; vStat.textContent = 'The installation video could not be played. Please reload the page.'; }, { once: true });
+  }).catch((e) => { console.error('[video]', e); vStat.className = 'dlg-status is-error'; vStat.textContent = 'The installation video could not be loaded. Please reload the page.'; });
   document.addEventListener('ar-exit', () => { const s = viewer.renderer.xr.getSession && viewer.renderer.xr.getSession(); if (s) s.end(); });
 
   // quote request through the link (the server checks the link again and limits requests per link)
@@ -94,7 +108,7 @@ async function main() {
     const intro = document.createElement('p'); intro.textContent = `Request a quote for ${view.labels.mountingLong}, HEPA ${view.labels.hepa.replace('HEPA ', '')}, carbon filter ${view.labels.carbon.toLowerCase()} (${view.key}).`;
     openDialog('Request a Quote', [intro, body], [go, cancel]);
   });
-  window.presentation.viewer = viewer; window.presentation.product = product; window.presentation.install = install; window.presentation.THREE = THREE;
+  window.presentation.viewer = viewer; window.presentation.product = product; window.presentation.install = install; window.presentation.selection = selection; window.presentation.THREE = THREE;
 }
 
 main().catch((e) => { console.error('[present]', e); message('The presentation could not be loaded', 'Please reload the page or contact AEROEX Technologies.'); });

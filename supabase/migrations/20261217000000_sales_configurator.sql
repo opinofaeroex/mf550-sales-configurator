@@ -97,7 +97,8 @@ create table if not exists public.quote_requests (
 create index if not exists quote_requests_created_at on public.quote_requests (created_at desc);
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Customer links: a hash of a random token, 7 days at most, revocable
+-- Customer links: a hash of a random token, valid for exactly 7 days, revocable; each carries the installation video
+-- of its configuration's mounting (decided here from the saved configuration, never by the browser)
 -- ---------------------------------------------------------------------------------------------------------------------
 create table if not exists public.shares (
   id               uuid primary key default gen_random_uuid(),
@@ -109,13 +110,15 @@ create table if not exists public.shares (
   created_by_name  text not null default public.employee_name(),
   created_at       timestamptz not null default now(),
   expires_at       timestamptz not null default now() + interval '7 days',
+  video            text not null check (video ~ '^install-[a-z-]+\.mp4$'),
   revoked_at       timestamptz,
   revoked_by       uuid references auth.users (id),
   view_count       integer not null default 0,
   last_viewed_at   timestamptz,
   quotes_requested integer not null default 0,
-  constraint shares_max_7_days check (expires_at > created_at and expires_at <= created_at + interval '7 days')
+  constraint shares_exactly_7_days check (expires_at = created_at + interval '7 days')
 );
+create index if not exists shares_configuration on public.shares (configuration_id);
 alter table public.quote_requests drop constraint if exists quote_requests_share_fk;
 alter table public.quote_requests add constraint quote_requests_share_fk foreign key (share_id) references public.shares (id) on delete set null;
 
@@ -160,6 +163,11 @@ language plpgsql set search_path = '' as $$
 begin
   new.id := old.id; new.ref := old.ref; new.created_by := old.created_by; new.created_by_email := old.created_by_email;
   new.created_by_name := old.created_by_name; new.created_at := old.created_at; new.updated_at := now();
+  -- a configuration already shared with a customer keeps its selection (its links and their videos stay correct)
+  if (new.mounting, new.hepa, new.carbon) is distinct from (old.mounting, old.hepa, old.carbon)
+     and exists (select 1 from public.shares s where s.configuration_id = old.id) then
+    raise exception 'this configuration has customer links: save it as a new configuration' using errcode = '42501';
+  end if;
   return new;
 end $$;
 drop trigger if exists configurations_guard on public.configurations;
@@ -180,22 +188,23 @@ create trigger quotes_guard before update on public.quote_requests for each row 
 -- Functions (SECURITY DEFINER: each checks its caller itself)
 -- ---------------------------------------------------------------------------------------------------------------------
 
--- Create a customer link for a saved configuration. Returns the token ONCE; only its hash is kept.
-create or replace function public.create_share(p_configuration_id uuid, p_customer_label text default null, p_days integer default 7)
-returns table (share_id uuid, token text, expires_at timestamptz)
+-- Create a customer link for a saved configuration: valid for exactly 7 days, with the installation video of its
+-- mounting. Returns the token ONCE; only its hash is kept.
+drop function if exists public.create_share(uuid, text, integer);
+create or replace function public.create_share(p_configuration_id uuid, p_customer_label text default null)
+returns table (share_id uuid, token text, expires_at timestamptz, video text)
 language plpgsql security definer set search_path = '' as $$
-declare v_token text; v_id uuid; v_exp timestamptz;
+declare v_token text; v_id uuid; v_exp timestamptz; v_video text;
 begin
   if not public.is_employee() then raise exception 'not an AEROEX employee' using errcode = '42501'; end if;
-  if p_days is null or p_days < 1 or p_days > 7 then raise exception 'a link lasts 1 to 7 days' using errcode = '22023'; end if;
-  if not exists (select 1 from public.configurations c where c.id = p_configuration_id) then
-    raise exception 'configuration not found' using errcode = 'P0002'; end if;
+  select 'install-' || c.mounting || '.mp4' into v_video from public.configurations c where c.id = p_configuration_id;
+  if v_video is null then raise exception 'configuration not found' using errcode = 'P0002'; end if;
   v_token := translate(encode(extensions.gen_random_bytes(32), 'base64'), '+/=', '-_');
-  insert into public.shares (configuration_id, token_hash, customer_label, created_by, created_by_email, created_by_name, expires_at)
+  insert into public.shares (configuration_id, token_hash, customer_label, created_by, created_by_email, created_by_name, created_at, expires_at, video)
   values (p_configuration_id, encode(extensions.digest(v_token, 'sha256'), 'hex'), nullif(btrim(p_customer_label), ''),
-          auth.uid(), auth.jwt() ->> 'email', public.employee_name(), now() + make_interval(days => p_days))
+          auth.uid(), auth.jwt() ->> 'email', public.employee_name(), now(), now() + interval '7 days', v_video)
   returning id, shares.expires_at into v_id, v_exp;
-  return query select v_id, v_token, v_exp;
+  return query select v_id, v_token, v_exp, v_video;
 end $$;
 
 -- Revoke a link (any employee: links are a team resource).
@@ -226,7 +235,8 @@ begin
   return jsonb_build_object('ok', true,
     'configuration', jsonb_build_object('key', c.config_key, 'mounting', c.mounting, 'hepa', c.hepa, 'carbon', c.carbon,
                                         'title', c.title, 'ref', c.ref, 'savedAt', c.created_at),
-    'link', jsonb_build_object('expiresAt', s.expires_at, 'preparedFor', s.customer_label),
+    'link', jsonb_build_object('expiresAt', s.expires_at, 'preparedFor', s.customer_label, 'createdAt', s.created_at),
+    'video', jsonb_build_object('file', s.video, 'mounting', c.mounting),
     'contact', jsonb_build_object('name', s.created_by_name, 'email', s.created_by_email));
 end $$;
 
@@ -251,11 +261,40 @@ begin
   return v_ref;
 end $$;
 
-revoke all on function public.create_share(uuid, text, integer), public.revoke_share(uuid),
+-- For the share-video Edge Function only (service role): the video file of a link that is valid NOW. The function then
+-- signs a short-lived URL to that file in the private bucket. Not callable from a browser.
+create or replace function public.share_video(p_token text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare s public.shares; c public.configurations;
+begin
+  if p_token is null or char_length(p_token) not between 20 and 100 then
+    return jsonb_build_object('ok', false, 'reason', 'invalid'); end if;
+  select * into s from public.shares where token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex');
+  if not found then return jsonb_build_object('ok', false, 'reason', 'invalid'); end if;
+  if s.revoked_at is not null then return jsonb_build_object('ok', false, 'reason', 'revoked'); end if;
+  if s.expires_at <= now() then return jsonb_build_object('ok', false, 'reason', 'expired'); end if;
+  select * into c from public.configurations where id = s.configuration_id;
+  return jsonb_build_object('ok', true, 'path', s.video, 'mounting', c.mounting, 'expiresAt', s.expires_at);
+end $$;
+
+revoke all on function public.create_share(uuid, text), public.revoke_share(uuid), public.share_video(text),
   public.get_shared_configuration(text), public.request_quote_from_share(text, text, text, text, text, text, integer, text) from public;
-grant execute on function public.create_share(uuid, text, integer), public.revoke_share(uuid) to authenticated;
+revoke all on function public.share_video(text) from anon, authenticated;
+grant execute on function public.share_video(text) to service_role;
+grant execute on function public.create_share(uuid, text), public.revoke_share(uuid) to authenticated;
 grant execute on function public.get_shared_configuration(text), public.request_quote_from_share(text, text, text, text, text, text, integer, text) to anon, authenticated;
 grant execute on function public.is_employee(), public.config_key_of(text, text, boolean), public.mounting_code(text) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Installation videos: a PRIVATE storage bucket. Employees read them (signed URLs, the SEND VIDEO preview);
+-- customers only through the share-video Edge Function, for a valid link. Files are uploaded in the dashboard.
+-- ---------------------------------------------------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('install-videos', 'install-videos', false, 52428800, array['video/mp4'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists install_videos_employees_read on storage.objects;
+create policy install_videos_employees_read on storage.objects for select to authenticated
+  using (bucket_id = 'install-videos' and public.is_employee());
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Optional, recommended: refuse sign-ups that are not Google @aeroex.com at the Auth level as well

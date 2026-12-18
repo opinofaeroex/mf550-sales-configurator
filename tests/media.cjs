@@ -1,14 +1,13 @@
 /**
- * Phase 5 checks: configuration video and AR.
+ * Installation videos and AR.
  *
- *   npm run test:media      (MF550_GLB=/path/to/MF-550-210-B_GROUPED_ASSEMBLY.glb to use a local copy of the unit model)
+ *   MF550_VIDEOS=<folder with the six MP4 files> npm run test:media     (MF550_GLB=<local unit GLB> to avoid the network)
  *
- * Video: the storyboard follows the configuration; a short video is rendered in headless Chromium through WebCodecs,
- * muxed to MP4, checked with ffprobe (codec, size, frame count, duration) and frame pixels (not blank); a second render of
- * the same configuration gives the same file (reproducible). The Create Video dialog opens with its options.
+ * Videos (when released; data/videos.json status 'on-hold' = being revised, nothing published): the manifest lists one video per mounting; each file matches its SHA-256, is a valid
+ * 1280 × 720 H.264 stream with every frame (ffprobe), has a real picture in every stage, differs from the other
+ * mountings where the base is installed, and plays in the browser; rendering is reproducible.
  * AR: without AR the fallback dialog shows a QR code to the same configuration and a USDZ download; the USDZ is a zip
- * with a .usda in metres, Y up; with an iPhone user agent the button switches to AR Quick Look and opens a .usdz.
- * Not testable here: AR on a real phone (WebXR hit-test, Quick Look placement).
+ * with a .usda in metres, Y up. Not testable here: AR on a real phone (WebXR hit-test, Quick Look placement).
  */
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
@@ -32,21 +31,22 @@ async function open(context, hash) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   if (process.env.MF550_GLB) await page.route('https://opinofaeroex.github.io/**/*.glb', (r) => r.fulfill({ path: process.env.MF550_GLB, headers: { 'access-control-allow-origin': '*', 'content-type': 'model/gltf-binary' } }));
+  await page.route('**/js/config/backend.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const BACKEND = Object.freeze({ url: '', anonKey: '', employeeDomain: 'aeroex.com' });" }));
   await page.goto(BASE + hash);
   await page.waitForFunction(() => window.app && document.getElementById('vp-loading').classList.contains('is-done'), null, { timeout: 120000 });
   await page.waitForFunction(() => document.getElementById('btn-ar').dataset.ar, null, { timeout: 20000 });
   return { page, errors };
 }
 
-/** Render in the page with small settings; returns the MP4 as a Buffer plus the reported metadata. */
-async function render(page, opts) {
-  const r = await page.evaluate(async (o) => {
-    const { renderVideo } = await import('./js/media/video.js');
-    const v = await renderVideo({ library: window.app.library, view: window.app.store.view, ...o });
+/** Render one mounting's video in the page with small settings; returns the MP4 bytes and its metadata. */
+async function render(page, mounting, opts) {
+  const r = await page.evaluate(async ([m, o]) => {
+    const { renderInstallationVideo } = await import('./js/media/video.js');
+    const v = await renderInstallationVideo({ library: window.app.library, mounting: m, ...o });
     const b = new Uint8Array(await v.blob.arrayBuffer());
     let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
     delete v.blob; return { ...v, b64: btoa(s) };
-  }, opts);
+  }, [mounting, opts]);
   return { ...r, buf: Buffer.from(r.b64, 'base64') };
 }
 
@@ -57,59 +57,58 @@ async function render(page, opts) {
   try {
     const desktop = await browser.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
 
-    console.log('\n[M1] configuration video');
+    console.log('\n[M1] installation videos (pre-made, one per mounting)');
     const { page, errors } = await open(desktop, '#/configure/MF550-SIDE-H99-C1');
-    const sb = await page.evaluate(async () => {
-      const { storyboard, videoSupported } = await import('./js/media/video.js');
-      const { resolve } = await import('./js/config/catalog.js');
-      const a = storyboard(window.app.store.view), b = storyboard(resolve({ mounting: 'standard', hepa: 'h95', carbon: false }), { installation: false });
-      const btn = document.getElementById('btn-video');
-      return { a: a.scenes.map((s) => [s.id, s.title, s.sub]), da: a.duration, b: b.scenes.map((s) => [s.id, s.title, s.sub]), supported: videoSupported(), disabled: btn.disabled, title: btn.title };
-    });
-    const sa = Object.fromEntries(sb.a.map(([id, t, s]) => [id, { t, s }])), sbb = Object.fromEntries(sb.b.map(([id, t, s]) => [id, { t, s }]));
-    check(sa.title.s.includes('MF550-SIDE-H99-C1') && sa.mounting.t === 'Side Mount' && /0004-XF/.test(sa.mounting.s) && /99/.test(sa.hepa.t) && /to be supplied/.test(sa.carbon.t) && sa.install,
-      'the storyboard is built from the selected configuration (key, mounting and its kit, HEPA grade, carbon — marked "3D model to be supplied" — installation)');
-    check(sbb.title.s.includes('MF550-STD-H95-C0') && sbb.mounting.t === 'Standard Base' && /95/.test(sbb.hepa.t) && sbb.carbon.t === 'Not included' && !sbb.install,
-      'a different configuration gives a different storyboard (MF550-STD-H95-C0, without installation)');
-    check(sb.supported && !sb.disabled && /MP4/.test(sb.title), 'Create Video is enabled where the browser can encode video (WebCodecs), with a title saying what it does');
-
-    const opts = { width: 320, height: 180, fps: 6, speed: 4, bitrate: 6e5, installation: true };
-    const t0 = Date.now();
-    const v1 = await render(page, opts);
-    const secs = ((Date.now() - t0) / 1000).toFixed(0);
-    const expected = Math.round(sb.da / opts.speed * opts.fps);
-    const file = path.join(TMP, v1.filename || 'video.mp4'); fs.writeFileSync(file, v1.buf);
-    check(v1.buf.subarray(4, 8).toString() === 'ftyp' && v1.frames === expected && v1.width === 320 && v1.height === 180 && /Mist-Fit-550_MF550-SIDE-H99-C1.*\.mp4$/.test(v1.filename),
-      `a video is rendered and muxed to MP4 in the browser: ${v1.frames} frames (${expected} expected), ${v1.codec}, ${(v1.bytes / 1024).toFixed(0)} KB, file name ${v1.filename} (${secs} s)`);
-    if (has('ffprobe')) {
-      const p = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', file]).toString());
-      const st = p.streams.find((s) => s.codec_type === 'video');
-      check(st && st.width === 320 && st.height === 180 && Number(st.nb_read_frames) === expected && Math.abs(Number(p.format.duration) - expected / opts.fps) < 0.5 && ['h264', 'vp9', 'av1'].includes(st.codec_name),
-        `ffprobe reads a valid ${st && st.codec_name} stream: ${st && st.width} × ${st && st.height}, ${st && st.nb_read_frames} frames, ${Number(p.format.duration).toFixed(2)} s`);
-    } else check(false, 'ffprobe is not installed: the MP4 could not be checked independently');
-    if (has('ffmpeg')) {
-      const stats = [0.15, 0.5, 0.85].map((f) => {
-        const raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', String((expected / opts.fps) * f), '-i', file, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']);
-        let m = 0; for (const x of raw) m += x; m /= raw.length; let d = 0; for (const x of raw) d += (x - m) ** 2;
-        return { n: raw.length, sd: Math.sqrt(d / raw.length) };
-      });
-      check(stats.every((s) => s.n === 320 * 180 && s.sd > 12), `frames at 15 %, 50 % and 85 % are real pictures, not blank (pixel spread ${stats.map((s) => s.sd.toFixed(0)).join(' / ')})`);
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/videos.json'), 'utf8'));
+    const MOUNTINGS = ['standard', 'pedestal', 'offset-pedestal', 'side-mount', 'floor-stand', 'machine-stand'];
+    const tl = await page.evaluate(async () => { const v = await import('./js/media/video.js'); const i = await import('./js/install/InstallationView.js'); const f = await import('./js/config/media.js'); return { duration: v.timeline().duration, total: i.TOTAL, stages: i.STAGES.length, flag: f.INSTALL_VIDEOS.status }; });
+    if (manifest.status === 'on-hold') {
+      check(tl.flag === 'on-hold' && Object.keys(manifest.videos).length === 0,
+        'installation videos ON HOLD (being revised): the manifest lists no published video and the app flag agrees (SEND VIDEO off, no customer video — tests/backend.cjs [B2b])');
+    } else {
+    check(tl.flag === 'ready', 'the manifest and the app flag agree that the videos are released');
+    check(MOUNTINGS.every((m) => manifest.videos[m] && manifest.videos[m].file === `install-${m}.mp4`) && Object.keys(manifest.videos).length === 6,
+      'the manifest lists six videos, one per mounting (not one per configuration: HEPA and carbon do not change the installation)');
+    check(MOUNTINGS.every((m) => { const v = manifest.videos[m]; return v.stages.length === tl.stages && Math.abs(v.duration - tl.duration) < 0.05 && v.width === 1280 && v.height === 720; }),
+      `each video is the five-stage installation animation: ${tl.duration.toFixed(1)} s (title, ${tl.stages} stages of ${tl.total.toFixed(1)} s, end card), 1280 × 720`);
+    const dir = process.env.MF550_VIDEOS;
+    if (!dir || !fs.existsSync(dir)) check(false, 'MF550_VIDEOS (the folder with the six MP4 files) is not set: the files could not be checked');
+    else {
+      const files = MOUNTINGS.map((m) => ({ m, f: path.join(dir, `install-${m}.mp4`), v: manifest.videos[m] }));
+      check(files.every(({ f, v }) => fs.existsSync(f) && crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex') === v.sha256),
+        'the six MP4 files are the ones in the manifest (SHA-256)');
+      if (has('ffprobe')) {
+        const probes = files.map(({ f, v }) => { const p = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', f]).toString()); const st = p.streams.find((x) => x.codec_type === 'video'); return { ok: st && st.codec_name === 'h264' && st.width === 1280 && st.height === 720 && Number(st.nb_read_frames) === v.frames && Math.abs(Number(p.format.duration) - v.duration) < 0.2, frames: st && st.nb_read_frames, mb: (Number(p.format.size) / 1048576).toFixed(1) }; });
+        check(probes.every((x) => x.ok), `ffprobe: six valid H.264 streams, 1280 × 720, every frame present (${probes.map((x) => `${x.frames} fr / ${x.mb} MB`).join(', ')})`);
+      } else check(false, 'ffprobe is not installed: the MP4 files could not be checked independently');
+      if (has('ffmpeg')) {
+        // the middle of each stage is a real picture, and the base stage differs between mountings (each video shows its own base)
+        const grab = (f, t) => execFileSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', f, '-frames:v', '1', '-vf', 'scale=160:90', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']);
+        const sd = (raw) => { let m = 0; for (const x of raw) m += x; m /= raw.length; let d = 0; for (const x of raw) d += (x - m) ** 2; return Math.sqrt(d / raw.length); };
+        const stats = files.map(({ f, v }) => v.stages.map((s) => sd(grab(f, (s.start + s.end) / 2))));
+        check(stats.every((row) => row.every((x) => x > 12)), 'the middle frame of every stage of every video is a real picture (not blank)');
+        const base = files.map(({ f, v }) => grab(f, v.stages[2].end - 0.3));
+        let distinct = true;
+        for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) { let diff = 0; for (let k = 0; k < base[i].length; k++) diff += Math.abs(base[i][k] - base[j][k]); if (diff / base[i].length < 2) distinct = false; }
+        check(distinct, 'the six videos differ where the base is installed (each shows its own mounting)');
+      }
+      // playback in the browser
+      await page.route('**/test-videos/*.mp4', (r) => r.fulfill({ path: path.join(dir, path.basename(new URL(r.request().url()).pathname)), headers: { 'content-type': 'video/mp4' } }));
+      const plays = await page.evaluate(async (ms) => Promise.all(ms.map((m) => new Promise((res) => {
+        const v = document.createElement('video'); v.muted = true; v.src = `test-videos/install-${m}.mp4`;
+        v.onerror = () => res({ m, ok: false, err: v.error && v.error.code });
+        v.onloadedmetadata = () => { v.play().then(() => setTimeout(() => res({ m, ok: v.currentTime > 0.3 && !v.error, d: v.duration, w: v.videoWidth }), 1200)).catch((e) => res({ m, ok: false, err: String(e) })); };
+      }))), MOUNTINGS);
+      check(plays.every((x) => x.ok && x.w === 1280), `the six videos play in the browser (${plays.map((x) => `${x.m} ${x.ok ? x.d.toFixed(1) + ' s' : 'FAILED ' + x.err}`).join(', ')})`);
     }
-    const v2 = await render(page, opts);
-    // The MP4 header records when the file was made (mvhd / tkhd / mdhd creation time), so compare the encoded video itself.
+    }
+    // reproducible: the same mounting rendered twice (small, quick) gives the same encoded video
+    const small = { width: 320, height: 180, fps: 2, bitrate: 4e5 };
+    const r1 = await render(page, 'pedestal', small), r2 = await render(page, 'pedestal', small);
     const mdat = (b) => { for (let o = 0; o + 8 <= b.length;) { const n = b.readUInt32BE(o), t = b.subarray(o + 4, o + 8).toString(); if (t === 'mdat') return b.subarray(o + 8, o + n); if (n < 8) break; o += n; } return null; };
     const h = (b) => b && crypto.createHash('sha256').update(b).digest('hex');
-    const m1 = h(mdat(v1.buf)), m2 = h(mdat(v2.buf));
-    check(m1 && m1 === m2 && v1.bytes === v2.bytes, m1 && m1 === m2 ? `rendering the same configuration again gives the identical encoded video (${v1.frames} frames, same bytes; only the file's creation time differs)` : `a second render differs (${v1.bytes} vs ${v2.bytes} bytes): not reproducible in this browser`);
-    const after = await page.evaluate(() => ({ boxes: [...document.body.children].filter((e) => e.style && e.style.left === '-20000px').length, key: window.app.store.key, slots: window.app.product.inspect().slots.base }));
-    check(after.boxes === 0 && after.key === 'MF550-SIDE-H99-C1' && after.slots === 'base-side-mount', 'the off-screen video renderer is removed afterwards; the configurator on screen is unchanged');
-
-    await page.click('#btn-video');
-    const d = await page.evaluate(() => ({ open: document.getElementById('dlg').open, title: document.getElementById('dlg-title').textContent, sizes: [...document.querySelectorAll('#v-size option')].map((o) => o.value), inst: document.getElementById('v-inst').checked }));
-    await page.click('#dlg-actions .btn:not(.btn-primary)');
-    check(d.open && d.title === 'Create Video' && d.sizes.join() === '1280x720,1920x1080' && d.inst && !(await page.evaluate(() => document.getElementById('dlg').open)),
-      'Create Video opens a dialog with HD / Full HD and the installation option; Cancel closes it');
-    check(errors.length === 0, `no page errors during video work${errors.length ? ': ' + errors.join(' | ') : ''}`);
+    check(h(mdat(r1.buf)) === h(mdat(r2.buf)) && r1.frames === Math.round(tl.duration * 2), `the video renderer (for the revised set) still works: rendering a mounting again gives the identical encoded video (${r1.frames} frames; only the MP4 creation time differs)`);
+    check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 
     console.log('\n[M2] AR');
     const ar = await page.evaluate(() => ({ mode: document.getElementById('btn-ar').dataset.ar, disabled: document.getElementById('btn-ar').disabled }));

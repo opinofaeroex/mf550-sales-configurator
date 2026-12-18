@@ -11,8 +11,9 @@ import { installationPanel } from './ui/installation.js';
 import { Session } from './backend/session.js';
 import { backendUi } from './ui/backendUi.js';
 import { mediaUi } from './ui/media.js';
+import { componentLabels } from './ui/selection.js';
 
-export const VERSION = '0.4.0';   // Phases 2C–6: HEPA in the CAD, installation viewer, backend (Supabase), video and AR, customer page
+export const VERSION = '0.6.0';   // HEPA 95 % / 99 % filter models from the supplied CAD, carbon model received (position pending), videos on hold
 
 const $ = (id) => document.getElementById(id);
 const toast = makeToast();
@@ -40,7 +41,7 @@ store.subscribe((view) => {
 });
 
 $('btn-reset').addEventListener('click', () => { if (store.reset()) toast('Configuration reset to the default'); });
-$('btn-view-reset').addEventListener('click', () => viewer.resetCamera(true));
+$('btn-view-reset').addEventListener('click', () => (install.active ? install.focus(true) : viewer.resetCamera(true)));
 $('btn-filter-view').addEventListener('click', (e) => {
   const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
   e.currentTarget.setAttribute('aria-pressed', String(on)); product.setFilterView(on);
@@ -56,14 +57,17 @@ $('car-next').addEventListener('click', () => step(1));
 const install = new InstallationView({ viewer, product, library, store });
 installationPanel(install, store, toast, refit);
 
+// click / tap a part: highlight and name it (CNC Machine, the mounting base, the unit's components, the HEPA element)
+const selection = componentLabels({ viewer, product, install, store, layer: $('sel-layer') });
+
 // backend (Phase 4): Google sign-in for @aeroex.com, save, quotes, 7-day customer links — inert until configured
 const session = new Session();
 const backend = backendUi({ session, store, toast, appVersion: VERSION, refit });
 session.init().catch((e) => console.error('[backend]', e));
 
-// video and AR (Phase 5)
-mediaUi({ store, library, viewer, product, toast });
+// AR (the installation videos are pre-made: SEND VIDEO in backendUi)
+mediaUi({ store, viewer, product, toast });
 document.addEventListener('ar-exit', () => { const s = viewer.renderer.xr.getSession && viewer.renderer.xr.getSession(); if (s) s.end(); });
 
 // diagnostics and test hooks (no secrets here: the page holds none)
-window.app = { VERSION, THREE, store, viewer, library, product, install, session, backend, fitLayout, catalog: { allConfigurations, configKey, parseKey, resolve, ASSETS } };
+window.app = { VERSION, THREE, store, viewer, library, product, install, selection, session, backend, fitLayout, catalog: { allConfigurations, configKey, parseKey, resolve, ASSETS } };

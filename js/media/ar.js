@@ -21,7 +21,9 @@ export async function arSupport() {
 function exportable(product) {
   const root = product.root.clone(true);
   root.position.set(0, 0, 0);
-  root.traverse((o) => { if (o.isMesh && o.userData.solid) o.material = o.userData.solid; });
+  const overlays = [];
+  root.traverse((o) => { if (o.userData.selOverlay || !o.visible) overlays.push(o); else if (o.isMesh && o.userData.solid) o.material = o.userData.solid; });
+  for (const o of overlays) o.removeFromParent();                // the selection highlight and hidden parts (the unit's own HEPA) are not exported
   return root;
 }
 

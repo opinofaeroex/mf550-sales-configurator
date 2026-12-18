@@ -8,7 +8,7 @@ import { client, configured } from './client.js';
  */
 export class Session {
   constructor() {
-    this.state = { configured, status: configured ? 'loading' : 'off', email: null, name: null, employee: false, message: '' };
+    this.state = { configured, status: configured ? 'loading' : 'off', email: null, name: null, userId: null, employee: false, message: '' };
     this.listeners = new Set();
   }
   subscribe(fn) { this.listeners.add(fn); fn(this.state); return () => this.listeners.delete(fn); }
@@ -26,14 +26,14 @@ export class Session {
   }
 
   async update(session) {
-    if (!session) { this.set({ status: 'signed-out', email: null, name: null, employee: false }); return; }
+    if (!session) { this.set({ status: 'signed-out', email: null, name: null, userId: null, employee: false }); return; }
     const email = session.user && session.user.email, name = (session.user && session.user.user_metadata && session.user.user_metadata.full_name) || email;
-    this.set({ status: 'checking', email, name });
+    this.set({ status: 'checking', email, name, userId: session.user && session.user.id });
     const { data, error } = await this.sb.rpc('is_employee');
     if (error) { this.set({ status: 'error', employee: false, message: 'Could not check your account with the AEROEX server.' }); return; }
     if (data !== true) {
       await this.sb.auth.signOut();
-      this.set({ status: 'signed-out', email: null, name: null, employee: false, message: `${email} is not an AEROEX Google account (@${BACKEND.employeeDomain}).` });
+      this.set({ status: 'signed-out', email: null, name: null, userId: null, employee: false, message: `${email} is not an AEROEX Google account (@${BACKEND.employeeDomain}).` });
       return;
     }
     this.set({ status: 'employee', employee: true, message: '' });
@@ -47,5 +47,5 @@ export class Session {
     if (error) this.set({ message: error.message });
   }
 
-  async signOut() { if (this.sb) await this.sb.auth.signOut(); this.set({ status: 'signed-out', email: null, name: null, employee: false }); }
+  async signOut() { if (this.sb) await this.sb.auth.signOut(); this.set({ status: 'signed-out', email: null, name: null, userId: null, employee: false }); }
 }

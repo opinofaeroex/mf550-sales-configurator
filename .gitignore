@@ -16,3 +16,7 @@ private/
 !assets/models/bases/*.glb
 # the simplified demonstration CNC lathe of the installation view (73 KB display mesh, same agreement)
 !assets/models/cnc/tt1800sy-demo.glb
+# the HEPA filter display meshes (MF05-F004-B, MF05-F005-C; ~37 KB) under the same rule as the bases. The carbon filter
+# mesh stays out until its mounting position is confirmed (it is not shown by the app yet).
+!assets/models/filters/hepa-95.glb
+!assets/models/filters/hepa-99.glb
