@@ -5,7 +5,7 @@ Carbon Filter Unit yes / no = 24 configurations), see it in 3D, click any part t
 installation on a CNC lathe, view it in AR, save it, request a quote and share a 7-day read-only presentation with a
 customer. (Sending the installation video is built but **on hold** while the videos are revised.)
 
-**Version 0.6.0.** Live: <https://opinofaeroex.github.io/mf550-sales-configurator/>
+**Version 0.7.0.** Live: <https://opinofaeroex.github.io/mf550-sales-configurator/>
 
 ## Status
 
@@ -19,6 +19,11 @@ customer. (Sending the installation video is built but **on hold** while the vid
 | Component labels: click or tap the CNC machine ("CNC Machine"), the base (its mounting name), any of the 231 unit parts (names from the assembly app), the HEPA filter (with the selected option) | **Tested** (mouse and touch) | highlight + label with a leader that follows the part when the camera or the part moves; empty space clears it |
 | HEPA 95 % and 99 % filters from the supplied CAD, each in the unit's HEPA seat; highlight on an option change; Filter view | **Tested** (placement to 0.01 mm) | 95 % = 4 in deep (MF55-F004), 99 % = 8 in deep (MF55-F005): different geometry |
 | Carbon Filter Unit in 3D | **Waiting for its mounting position** | model received and converted; not drawn on the unit until AEROEX confirms where it mounts — said in the option, summary and 3D view |
+| Black studio rendering: physically based materials by part class, camera-relative key / fill / rim lights, floor light pool | **Tested** (classes, lights behind the product, backdrop) | geometry unchanged; procedural surface detail in the shader (no texture files) |
+| Standard Base hardware animation (stage 4): 8 serrated flange bolts 1/4-20 × 3/4 in into the unit's 8 clip nuts, synchronized hardware panel | **Tested** (seating to 0.5 mm, no pass-through, panel ↔ 3D) | bolt type confirmed by AEROEX; the base-to-machine fixing is still to be confirmed; other mountings show no hardware |
+| Filtration view: particles through Stage 1 → Stage 2 → impeller → HEPA → outlet, X-ray / Section, step presentation, with or without the CNC machine | **Tested** (capture per stage, particles inside the walls, controls, configuration sync) | an illustration, not a flow or efficiency simulation (said on screen) |
+| aeroex.com interactions: door lock, + / − on the filter stages with descriptions, fading buttons, Explore in 3D with the mountings, full screen, touch | **Tested** (mouse and touch) | the door comes off as the CAD allows (4 bolts) — no hinge invented |
+| Small AEROEX icon (browser tab) in the page background blue #12305a | **Tested** | the header logo is unchanged |
 | Installation player: 5 stages per mounting, each stage button plays its own stage, Previous / Next, Play / Pause / Resume, Replay stage, Refocus, progress line, exploded | **Tested** (real clicks) | demonstration machine and layout, **not an installation drawing** |
 | Six installation videos (one per mounting), made from the installation animation | **On hold** — being revised (AEROEX) | the v0.5 renders are not used or uploaded; the renderer is kept and tested |
 | SEND VIDEO: the video of the selected mounting + a 7-day customer link | **Built and tested against a simulated API; switched off** while the videos are on hold | disabled with the reason; customer links carry no video; the customer page shows no video section |
@@ -54,6 +59,7 @@ functions say they need the project and stay disabled.
 ```bash
 npm install                                  # Playwright (Chromium)
 npm test                                     # catalog, 24 configurations, bases, HEPA and carbon filters, labels, stage bar, installation, layout
+npm run test:v07                             # rendering, Standard Base hardware, filtration view, website interactions, touch
 npm run test:backend                         # sign-in, save / update, quote, SEND VIDEO, links, customer page (simulated Supabase API)
 MF550_VIDEOS=<folder> npm run test:media     # videos on hold (or, when released, the six files: ffprobe, frames, playback), USDZ, AR fallback
 npm run test:db                              # database rules on a throw-away PostgreSQL 15+
@@ -93,7 +99,49 @@ minute. To connect the backend, fill in `js/config/backend.js` with the project 
 | `pipeline/convert_base.py`, `build_bases.sh` | Base kit STEP → display GLB + `data/bases/<mounting>.json` |
 | `pipeline/convert_cnc.py`, `cnc_demo.py` | CNC STEP → GLB; demonstration openings and hoses per mounting + `data/installation/tt1800sy-demo.json` |
 | `tools/render_thumbs.cjs` | Card and product images from the 3D models |
-| `tests/` | `smoke.cjs`, `backend.cjs`, `media.cjs` |
+| `js/scene/Materials.js`, `pipeline/material_classes.py` | Material system: class per part (`data/components/materials.json`), procedural surface in the shader |
+| `js/install/Hardware.js`, `data/hardware/standard.json` | Hardware of the Standard Base: data, bolt geometry from the CAD, measured seats, paths, panel state |
+| `js/sim/Filtration.js`, `js/sim/Cutaway.js`, `js/ui/filtration.js` | Filtration illustration (particles, air path from the CAD), X-ray / Section, presentation and controls |
+| `js/ui/hotspots.js`, `js/ui/tags.js` | aeroex.com hotspots and the expanded 3D view; labels pinned in 3D |
+| `tests/` | `smoke.cjs`, `v07.cjs`, `backend.cjs`, `media.cjs` |
+
+## Rendering, hardware, filtration and website interactions (v0.7)
+
+**Black studio.** The 3D view is a black studio: the canvas is transparent over a black backdrop with a faint glow behind
+the product; a key light (front, warm), a fill light and two rim lights behind the product are placed around the
+camera's view every frame, so the silhouette stays lit from behind whichever way the product is turned; a fixed light
+from above casts the contact shadow on a soft floor light pool. The filtration view adds fill light inside the unit.
+
+**Materials.** `pipeline/material_classes.py` gives every unit part a class from its verified name (powder-coated sheet
+metal, galvanised steel, aluminium, zinc-plated fasteners, rubber, plastic, filter media …); bases, filters and the CNC
+model are classified from their CAD colours. `js/scene/Materials.js` turns a class into a physically based material and
+a fine procedural surface computed in the shader (orange peel, spangle, brushing, fibres) — the CAD meshes have no
+texture coordinates, and no texture file is downloaded. Colours stay the CAD colours; geometry is never changed.
+
+**Standard Base hardware (stage 4).** After the unit lands in the tray, the 8 serrated flange bolts 1/4-20 × 3/4 in
+(ERP CS-640; type confirmed by AEROEX; drawn with the CAD's own hex flange bolt) appear in a row in front of the unit,
+named with their quantity, then go side by side around the unit to their slots and are driven along their axis into the
+unit's 8 clip nuts (ERP CS-694, CAD item 107). Each bolt line goes through its clip-nut hole along its slot axis; its
+flange sits on the outer face of the tray flange. The panel lists the hardware (clip nuts, bolts, and the base-to-machine
+fixing, still to be confirmed); rows light up with the animation, a row shows its item in 3D, a part picked in 3D marks
+its row. Other mountings show no hardware (`data/hardware/` has only the Standard Base).
+
+**Filtration view** (button over the 3D view). Particles — droplets, fine mist, smoke — follow the air path built from the
+unit CAD: inlet → Filter Stage 1 (Innovative Mechanical Element, n29) → Filter Stage 2 (Demister Element, n66) →
+motorised impeller (n190, bellmouth n202) → HEPA filter of the selected option → clean air out of the top; with the CNC
+machine they start inside its enclosure and go through the installation opening (and hose) into the unit. Particles are
+caught at each stage and stay where they were caught for a while. X-ray (translucent enclosure) or Section (front half
+cut away), particles on / off, speed, and a numbered step presentation (as in AEROEX's explainer videos) with the camera
+moving to each stage. It is an illustration: no airflow, efficiency or particle figure is computed or shown; the only
+percentages are AEROEX's own published sentences for Stage 1 and Stage 2, quoted with their source.
+
+**aeroex.com interactions** (inspected on the Mist-Fit page, 21 Dec 2026: a Verge3D model in an iframe with
+"Interact with 3D model" / "exit 3D model", six mounting buttons, a full-screen button, a lock hotspot that opens the
+access door, + hotspots that bring out the Innovative Mechanical Element, the Demister Element and the top filter with a
+description and a leader line, − to put them back, hotspots fading when hidden; drag to turn, wheel to zoom):
+reproduced here as the lock and + / − hotspots on the unit, **Explore in 3D** (the view fills the window on black with
+the six mounting buttons and *Exit 3D view*), full screen, mouse and touch. The CAD has no door hinge: the door is held by
+4 bolts, so it is shown unbolted and laid down in front rather than swung open.
 
 ## HEPA and carbon filters (v0.6)
 
@@ -184,6 +232,10 @@ the `service_role` key, the database password or the Google client secret in thi
 The assembly app (`opinofaeroex/mf550-assembly`) is a reference only and is not changed by this project.
 
 ## Known limitations
+
+* The base-to-machine fixing (tray and collar to the machine roof) is not in the CAD or ERP: flagged in the hardware panel.
+* The filtration view is a qualitative illustration (no CFD, no measured efficiency); the CNC source and path are on the
+  demonstration machine.
 
 * Installation view and its video scene are a demonstration, not an installation drawing.
 * Carbon Filter Unit: model received, mounting position not known — not drawn on the unit (labelled everywhere).

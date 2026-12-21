@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { configured, messageOf } from './backend/client.js';
 import { getShared, requestQuoteFromShare, sharedVideoUrl } from './backend/api.js';
-import { PRODUCT, ASSETS, resolve, validate, pendingReason } from './config/catalog.js';
+import { PRODUCT, ASSETS, HEPA, resolve, validate, pendingReason } from './config/catalog.js';
 import { videosReady } from './config/media.js';
 import { Viewer } from './scene/Viewer.js';
 import { AssetLibrary } from './scene/AssetLibrary.js';
@@ -10,6 +10,9 @@ import { InstallationView } from './install/InstallationView.js';
 import { installationPanel } from './ui/installation.js';
 import { mediaUi } from './ui/media.js';
 import { componentLabels } from './ui/selection.js';
+import { Tags } from './ui/tags.js';
+import { FiltrationView, filtrationPanel } from './ui/filtration.js';
+import { Hotspots, expandedView } from './ui/hotspots.js';
 import { openDialog, closeDialog, quoteFields, validateQuote } from './ui/backendUi.js';
 
 /**
@@ -71,8 +74,19 @@ async function main() {
   $('btn-view-reset').addEventListener('click', () => (window.presentation.install && window.presentation.install.active ? window.presentation.install.focus(true) : viewer.resetCamera(true)));
   $('btn-filter-view').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); product.setFilterView(on); });
   const install = new InstallationView({ viewer, product, library, store });
-  installationPanel(install, store, toast);
+  install.tags = new Tags(viewer, $('tag-layer'));
+  const installUi = installationPanel(install, store, toast);
   const selection = componentLabels({ viewer, product, install, store, layer: $('sel-layer') });
+  selection.onChange((s) => installUi.markSelected(s));
+  const filtration = new FiltrationView({ viewer, product, install, store, tags: install.tags });
+  filtrationPanel(filtration);
+  filtration.onChange((st) => { const fb = $('btn-filter-view'); fb.disabled = st.active; if (st.active && fb.getAttribute('aria-pressed') === 'true') { fb.setAttribute('aria-pressed', 'false'); product.setFilterView(false); } });
+  window.presentation.filtration = filtration;
+  const hotspots = new Hotspots({ viewer, product, store, layer: $('hs-layer'), hepaText: () => { const h = HEPA.find((x) => x.id === store.view.selection.hepa); return { title: `HEPA Filter ${h.label}`, text: `The final filter stage of this configuration: the ${h.label} HEPA filter (${h.size}). It captures the remaining fine particles and smoke.` }; } });
+  const syncHotspots = () => hotspots.setEnabled(!install.active && !filtration.active);
+  install.onChange(syncHotspots); filtration.onChange(syncHotspots);
+  window.presentation.hotspots = hotspots;
+  window.presentation.expanded = expandedView({ viewer, mounts: false });
   mediaUi({ store, viewer, product, toast });
 
   // the installation video of this link's mounting: a short-lived URL signed by the server for this valid link only.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ASSETS, mountingOf } from '../config/catalog.js';
+import { HardwareAnimation, HW } from './Hardware.js';
 
 /**
  * Installation view: the configured Mist-Fit 550 on the demonstration CNC lathe, in five stages —
@@ -13,6 +14,9 @@ import { ASSETS, mountingOf } from '../config/catalog.js';
  * the machine parts, base, unit, marker and (when the camera follows the stages) the camera where they are at that
  * moment. The live view advances `t` with the clock (play / pause / resume / replay); the installation videos sample the
  * same function frame by frame, so the videos show exactly the animation of the app.
+ *
+ * Hardware (Hardware.js): for a mounting with verified hardware (the Standard Base), stage 4 continues after the unit
+ * has landed — the bolts are introduced and driven into the clip nuts — and is longer; `durOf(stage)` gives the length.
  */
 export const STAGES = Object.freeze([
   { id: 'machine', title: 'Machine as supplied', dur: 4.5 },
@@ -38,6 +42,7 @@ export class InstallationView {
     this.active = false; this.stage = STAGES.length - 1; this.t = STAGES[STAGES.length - 1].dur;
     this.playing = false; this.sequence = false; this.exploded = false; this.autoCamera = true;
     this.listeners = new Set(); this.machine = null; this.data = null; this.ring = null; this.moves = 0;
+    this.hw = new HardwareAnimation({ product, resolveUrl }); this.hwData = null; this.hwState = null; this.manifests = new Map();
     this.from = null;                                             // camera pose the current stage starts from
     // the user turned, zoomed or panned the view (not a click): stop steering the camera until Refocus or a stage change
     const c = viewer.controls; let gesture = false;
@@ -56,22 +61,47 @@ export class InstallationView {
   /** What the panel shows (also used by the tests). */
   state() {
     const v = this.store.view, m = mountingOf(v.selection.mounting), d = this.data && this.data.mountings[m.id];
-    const before = STAGES.slice(0, this.stage).reduce((a, s) => a + s.dur, 0);
+    let before = 0; for (let i = 0; i < this.stage; i++) before += this.durOf(i);
+    const hwd = this.hwData && this.hwData.mounting === m.id ? this.hwData : null;
     return {
       active: this.active, step: this.stage, stage: this.stage, t: this.t, steps: STAGES, mounting: m, place: d,
       machine: this.data && this.data.machine, note: this.data && this.data.note,
       playing: this.playing, sequence: this.sequence, autoCamera: this.autoCamera, exploded: this.exploded,
-      finished: this.t >= STAGES[this.stage].dur, progress: (before + this.t) / TOTAL,
+      finished: this.t >= this.durOf(this.stage), progress: (before + this.t) / this.total(), durations: STAGES.map((_, i) => this.durOf(i)),
+      hardware: { mounting: m.id, data: hwd, state: this.hwState },
     };
+  }
+
+  /** Length of a stage for the mounting on screen (stage 4 includes the hardware when the mounting has it). */
+  durOf(i) {
+    const m = this.store.view.selection.mounting, hwd = this.hwData && this.hwData.mounting === m ? this.hwData : null;
+    return i === 3 && hwd ? Math.max(STAGES[3].dur, HW.start + this.hw.duration(hwd)) : STAGES[i].dur;
+  }
+
+  total() { let t = 0; for (let i = 0; i < STAGES.length; i++) t += this.durOf(i); return t; }
+
+  /** Hardware data and base manifest of the mounting on screen, and the bolts built for it. */
+  async prepareHardware() {
+    const m = this.store.view.selection.mounting, d = await this.hw.load(m);
+    this.hwData = d ? { ...d, mounting: m } : null;
+    if (!d) { this.hw.dispose(); return; }
+    const a = ASSETS[mountingOf(m).asset];
+    if (!this.manifests.has(m)) this.manifests.set(m, fetch(this.resolveUrl(a.manifest)).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    const man = await this.manifests.get(m);
+    if (m !== this.store.view.selection.mounting) return;
+    this.hw.build(m, d, man, { base0: this.base0, unit0: this.unit0 }, ASSETS.mf550.frame.fixings);
   }
 
   async load() {
     if (!this.loading) {
       const a = ASSETS.cnc;
+      // the hardware data (and its base manifest) load with the machine, so entering the view never waits for them
+      this.hw.load('standard');
+      if (!this.manifests.has('standard')) this.manifests.set('standard', fetch(this.resolveUrl(ASSETS[mountingOf('standard').asset].manifest)).then((r) => (r.ok ? r.json() : null)).catch(() => null));
       this.loading = Promise.all([
-        this.library.instance('cnc'),
+        this.library.instance('cnc'), this.hw.load('standard'), this.manifests.get('standard'),
         fetch(this.resolveUrl(a.data)).then((r) => { if (!r.ok) throw new Error(`installation data: HTTP ${r.status}`); return r.json(); }),
-      ]).then(([machine, data]) => {
+      ]).then(([machine, , , data]) => {
         this.machine = machine; machine.name = 'installation:machine'; this.data = data;
         machine.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         // the demonstration hoses fade in once the base has landed (their own material copies)
@@ -88,6 +118,7 @@ export class InstallationView {
   /** Selection resolver: the machine is "CNC Machine", the demonstration hoses are named as such; the marker is not selectable. */
   resolvePick(mesh) {
     if (!this.active || !this.machine) return null;
+    const hw = this.hw.resolvePick(mesh); if (hw) return hw;
     let hose = null;
     for (let o = mesh; o; o = o.parent) {
       if (o.name && o.name.startsWith('DEMO_Hose')) hose = o;
@@ -107,10 +138,11 @@ export class InstallationView {
     this.product.onLayout = () => { this.capture(); this.apply(); };
     await this.product.ready;
     this.capture();
+    await this.prepareHardware();
     this.machine.updateMatrixWorld(true);
     this.viewer.fitStage(new THREE.Box3().setFromObject(this.machine));   // light and shadows sized for the machine
     for (const r of this.viewer.stage.children) if (r.name === 'stage-ring') r.visible = false;
-    this.stage = STAGES.length - 1; this.t = STAGES[this.stage].dur; this.sequence = false; this.playing = false;
+    this.stage = STAGES.length - 1; this.t = this.durOf(this.stage); this.sequence = false; this.playing = false;
     this.from = this.cameraNow();
     this.apply({ camera: false });
     this.focus(true);
@@ -120,7 +152,8 @@ export class InstallationView {
   exit() {
     this.pause(false);
     this.active = false; this.product.installMode = false; this.product.onLayout = null;
-    this.machine.removeFromParent(); this.ring.removeFromParent();
+    this.machine.removeFromParent(); this.ring.removeFromParent(); this.hw.dispose(); this.hwState = null;
+    if (this.tags) this.tags.clear('hw:');
     for (const r of this.viewer.stage.children) if (r.name === 'stage-ring') r.visible = true;
     const root = this.product.root; root.position.set(0, 0, 0); root.visible = true;
     const b = this.product.slots.base.object, u = this.product.slots.product.object;
@@ -189,6 +222,15 @@ export class InstallationView {
     const o = this.offsets(), mv = (s) => (stage > s ? 1 : stage < s ? 0 : ease(clamp01((t - MOVE[0]) / (MOVE[1] - MOVE[0]))));
     b.visible = stage >= 2; b.position.copy(this.base0).add(o.base.to.clone().lerp(o.base.from, 1 - mv(2)));
     if (u) { u.visible = stage >= 3; u.position.copy(this.unit0).add(o.unit.to.clone().lerp(o.unit.from, 1 - mv(3))); }
+    // hardware: introduced and fastened in stage 4, seated from then on
+    if (this.hw.built) {
+      if (stage < 3) { this.hw.hide(); this.hwState = null; } else this.hwState = this.hw.poseAt(stage === 3 ? t : 1e9);
+    }
+    if (this.tags) {                                                   // hardware names pinned to the parts
+      const want = this.hw.built && stage === 3 ? this.hw.tagsAt(this.hwState) : [];
+      for (const id of [...this.tags.items.keys()]) if (id.startsWith('hw:') && !want.some((w) => w.id === id)) this.tags.remove(id);
+      for (const w of want) this.tags.set(w.id, { ...w, cls: 'tag-hw' });
+    }
     this.product.root.updateMatrixWorld(true);
   }
 
@@ -214,7 +256,7 @@ export class InstallationView {
       const box = new THREE.Box3(); this.machine.updateMatrixWorld(true); box.setFromObject(this.machine);
       if (stage === 4) for (const o of [this.product.slots.base.object, this.product.slots.product.object]) if (o && o.visible) box.expandByObject(o);
       const target = box.getCenter(new THREE.Vector3());
-      const yaw = THREE.MathUtils.degToRad((t / STAGES[stage].dur - 0.5) * 14) * side;
+      const yaw = THREE.MathUtils.degToRad((t / this.durOf(stage) - 0.5) * 14) * side;
       const dir = new THREE.Vector3(0.62 * side, 0.46, 0.85).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).normalize();
       const dist = this.viewer.fitDistance(box, target, dir, 0.86);
       return { position: target.clone().addScaledVector(dir, dist), target };
@@ -225,7 +267,15 @@ export class InstallationView {
     const dir = (where === 'roof' ? new THREE.Vector3(0.45, 0.75, 0.75)
       : where.startsWith('left') || where === 'floor' ? new THREE.Vector3(-0.8, 0.35, 0.85) : new THREE.Vector3(0.9, 0.3, 0.7)).normalize();
     const dist = (stage === 1 ? 2.0 : stage === 2 ? 2.6 : 3.3) * (this.exploded && stage > 1 ? 1.2 : 1);
-    return { position: target.clone().addScaledVector(dir, dist), target };
+    const pose = { position: target.clone().addScaledVector(dir, dist), target };
+    if (stage === 3 && this.hw.built) {                                // the hardware: close to the tray, side by side
+      const hp = this.hw.cameraPose(t, seat.clone().add(this.offsets().base.to));
+      if (hp) {
+        const w = smooth(clamp01((t - (HW.start - 0.4)) / 0.8));
+        return { position: pose.position.clone().lerp(hp.position, w), target: pose.target.clone().lerp(hp.target, w) };
+      }
+    }
+    return pose;
   }
 
   /** Camera at (stage, t): from `from` (the previous view) to the stage's view in CAM_T seconds, then the stage's view. */
@@ -237,7 +287,7 @@ export class InstallationView {
   }
 
   /** Where the previous stage ended (a played sequence continues from there, so it is the same every time). */
-  endOf(stage) { return stage < 0 ? null : this.stagePose(stage, STAGES[stage].dur); }
+  endOf(stage) { return stage < 0 ? null : this.stagePose(stage, this.durOf(stage)); }
 
   setCamera({ position, target }) {
     const v = this.viewer; v.moveId = (v.moveId || 0) + 1;              // cancel an animated move in progress
@@ -261,7 +311,7 @@ export class InstallationView {
   /** Go to a stage and play its animation (direct selection, previous / next). */
   go(i, { play = true } = {}) {
     this.stage = Math.max(0, Math.min(STAGES.length - 1, i));
-    this.t = play ? 0 : STAGES[this.stage].dur; this.sequence = false; this.autoCamera = true; this.blend = null;
+    this.t = play ? 0 : this.durOf(this.stage); this.sequence = false; this.autoCamera = true; this.blend = null;
     this.from = this.cameraNow(); this.moves++;
     if (!play) { this.playing = false; this.apply({ camera: false }); this.viewer.moveTo(this.stagePose(this.stage, this.t), true); this.emit(); return Promise.resolve(); }
     this.apply(); this.resume();
@@ -282,7 +332,7 @@ export class InstallationView {
 
   resume() {
     if (!this.active) return;
-    if (this.t >= STAGES[this.stage].dur) { this.t = 0; this.from = this.cameraNow(); }
+    if (this.t >= this.durOf(this.stage)) { this.t = 0; this.from = this.cameraNow(); }
     this.playing = true; this.emit();
     const id = (this.loopId = (this.loopId || 0) + 1);
     let last = performance.now();
@@ -297,7 +347,7 @@ export class InstallationView {
   /** Move the clock on by dt seconds (the live loop; tests can call it directly). */
   advance(dt) {
     this.t += dt;
-    const dur = STAGES[this.stage].dur;
+    const dur = this.durOf(this.stage);
     if (this.t >= dur) {
       if (this.sequence && this.stage < STAGES.length - 1) {
         this.from = this.autoCamera ? this.endOf(this.stage) : null;
@@ -320,9 +370,11 @@ export class InstallationView {
   setExploded(on) { this.exploded = on; this.apply({ camera: false }); if (this.autoCamera) this.focus(true); this.emit(); }
 
   /** A mounting change while the view is open: same stage, new location, its end state. */
-  relayout() {
+  async relayout() {
     if (!this.active) return;
-    this.capture(); this.playing = false; this.sequence = false; this.t = STAGES[this.stage].dur;
+    this.capture(); this.playing = false; this.sequence = false;
+    await this.prepareHardware(); if (!this.active) return;
+    this.t = this.durOf(this.stage);
     this.from = this.cameraNow(); this.apply({ camera: false });
     if (this.autoCamera) this.viewer.moveTo(this.stagePose(this.stage, this.t), true);
     this.emit();
@@ -331,3 +383,14 @@ export class InstallationView {
   /** Where the unit's fixings are now (tests). */
   fixingsWorld() { return this.product.fixingsWorld(); }
 }
+
+/** Show a hardware item: frame it (the camera stops following the stages until Refocus). */
+InstallationView.prototype.focusHardware = function focusHardware(id) {
+  const box = this.hw.boxOf(id); if (!box) return false;
+  this.autoCamera = false; this.blend = null;
+  const v = this.viewer, c = box.getCenter(new THREE.Vector3());
+  const dir = v.camera.position.clone().sub(v.controls.target).normalize();
+  const dist = Math.max(0.3, v.fitDistance(box.expandByScalar(0.03), c, dir, 0.6));
+  v.moveTo({ position: c.clone().addScaledVector(dir, dist), target: c }, true);
+  this.emit(); return true;
+};

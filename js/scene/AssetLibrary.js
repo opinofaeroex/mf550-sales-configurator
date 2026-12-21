@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ASSETS } from '../config/catalog.js';
+import { MaterialSystem } from './Materials.js';
 
 /**
  * Loads the catalog's 3D assets once and hands out instances. Instances share geometry and materials with the cached
@@ -12,8 +13,8 @@ import { ASSETS } from '../config/catalog.js';
  * the private storage once the backend exists (Phase 4) — the rest of the app does not change.
  */
 export class AssetLibrary {
-  constructor({ resolveUrl = (a) => a.preview } = {}) {
-    this.resolveUrl = resolveUrl;
+  constructor({ resolveUrl = (a) => a.preview, materials = new MaterialSystem(), base = '' } = {}) {
+    this.resolveUrl = resolveUrl; this.materials = materials; this.base = base;
     this.loader = new GLTFLoader();
     this.loader.setMeshoptDecoder(MeshoptDecoder);
     this.templates = new Map();      // asset id -> Promise<THREE.Object3D>
@@ -29,9 +30,11 @@ export class AssetLibrary {
       const url = await this.resolveUrl(ASSETS[id]);
       if (!url) throw new Error(`no source for asset ${id}`);
       this.loads++;
-      this.templates.set(id, this.loader.loadAsync(url).then((g) => {
+      const kind = ASSETS[id].kind;
+      this.templates.set(id, Promise.all([this.loader.loadAsync(url), kind === 'product' && this.materials ? this.materials.loadUnitClasses(`${this.base}data/components/materials.json`) : null]).then(([g]) => {
         const root = g.scene; root.name = `asset:${id}`;
         root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        if (this.materials) this.materials.apply(root, kind);       // physically based display materials (Materials.js)
         return root;
       }).catch((err) => { this.templates.delete(id); throw err; }));
     }

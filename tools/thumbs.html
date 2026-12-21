@@ -15,7 +15,7 @@ const viewer = new Viewer(el);
 viewer.renderer.setPixelRatio(1);
 viewer.stage.visible = false;                                   // no floor, no ring: a clean cut-out on transparency
 viewer.renderer.shadowMap.enabled = false;
-const scene = new ProductScene(viewer, new AssetLibrary({ resolveUrl: (a) => new URL(a.preview, new URL('../', location.href)).href }));
+const scene = new ProductScene(viewer, new AssetLibrary({ base: '../', resolveUrl: (a) => new URL(a.preview, new URL('../', location.href)).href }));
 /** Render one image: `unit` false = the base alone (cards), true = unit on its base (carousel). Returns a PNG data URL. */
 window.render = async (mounting, { unit, w, h, dir }) => {
   el.style.width = w + 'px'; el.style.height = h + 'px'; viewer.resize();

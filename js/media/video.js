@@ -36,10 +36,10 @@ const smooth = (u) => u * u * (3 - 2 * u);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
 /** The video's timeline: title, the five stages (their durations from the installation view), end card. */
-export function timeline() {
+export function timeline(durations = STAGES.map((s) => s.dur)) {
   const parts = [{ id: 'title', start: 0, dur: TITLE }];
   let t = TITLE;
-  STAGES.forEach((s, i) => { parts.push({ id: 'stage', stage: i, start: t, dur: s.dur }); t += s.dur; });
+  STAGES.forEach((s, i) => { parts.push({ id: 'stage', stage: i, start: t, dur: durations[i] }); t += durations[i]; });
   parts.push({ id: 'end', start: t, dur: END }); t += END;
   return { parts, duration: t };
 }
@@ -65,7 +65,7 @@ export async function renderInstallationVideo({ library, mounting, width = 1280,
   const codec = await pickCodec(width, height, fps, bitrate);
   if (!codec) throw new Error('This browser cannot encode video (WebCodecs).');
   const view = resolve({ mounting, hepa: 'h95', carbon: false });
-  const tl = timeline(), frames = Math.round(tl.duration * fps);
+  let tl = timeline(), frames = Math.round(tl.duration * fps);
 
   const box = document.createElement('div');
   Object.assign(box.style, { position: 'fixed', left: '-20000px', top: '0', width: `${width}px`, height: `${height}px` });
@@ -86,6 +86,7 @@ export async function renderInstallationVideo({ library, mounting, width = 1280,
   try {
     await product.apply(view);
     await inst.enter();
+    tl = timeline(inst.state().durations); frames = Math.round(tl.duration * fps);   // stage 4 is longer with hardware
     viewer.moveId = (viewer.moveId || 0) + 1;                       // the camera is set per frame below
     const place = inst.state().place, caps = captions(mounting, place), m = mountingOf(mounting);
     const pose0 = inst.stagePose(0, 0), wide = { position: pose0.target.clone().lerp(pose0.position, 1.18), target: pose0.target.clone() };
@@ -104,7 +105,7 @@ export async function renderInstallationVideo({ library, mounting, width = 1280,
         inst.stage = stage; inst.t = t;
         pose = inst.cameraAt(stage, t, stage === 0 ? null : inst.endOf(stage - 1));
       } else {                                                      // end: installed, the slow turn continues
-        stage = STAGES.length - 1; t = STAGES[stage].dur;
+        stage = STAGES.length - 1; t = inst.durOf(stage);
         pose = inst.stagePose(stage, t + (T - part.start));
       }
       inst.stage = stage; inst.t = t;

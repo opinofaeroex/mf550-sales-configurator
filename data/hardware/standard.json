@@ -1,0 +1,48 @@
+{
+ "mounting": "standard",
+ "kit": "M05SIK-0011-XC",
+ "title": "Hardware: Standard Base to Mist-Fit 550",
+ "note": "The unit is fixed to the tray only. How the tray and its collar are fixed to the machine is not in the supplied CAD or ERP: to be confirmed by AEROEX.",
+ "items": [
+  {
+   "id": "clip-nut",
+   "name": "Clip nut 1/4-20 (U-type)",
+   "qty": 8,
+   "where": "On the unit's base flange, one at each of the 8 fixing holes (fitted during unit assembly, step 2)",
+   "part": "ERP CS-694 · extruded panel nut 1/4-20",
+   "source": "Mist-Fit 550 CAD, Nuts_Base (item 107); purchasing data of the assembly app",
+   "nodes": [
+    "n168",
+    "n169",
+    "n170",
+    "n171",
+    "n172",
+    "n173",
+    "n174",
+    "n175"
+   ]
+  },
+  {
+   "id": "flange-bolt",
+   "name": "Serrated flange bolt 1/4-20 × 3/4 in",
+   "qty": 8,
+   "where": "Through the tray's 8 flange slots into the unit's clip nuts",
+   "part": "ERP CS-640 · 1/4-20 × 3/4 serrated flange bolt, zinc (unit assembly)",
+   "source": "Fastener confirmed by AEROEX (21 Dec 2026). 3D model: the hex flange bolt 1/4-20 × 3/4 of the Mist-Fit 550 CAD (n91: Ø6.35 mm, 19.05 mm under the flange)",
+   "model": "n91",
+   "underHeadM": 0.01905
+  },
+  {
+   "id": "machine-fixing",
+   "name": "Base to machine fixing",
+   "qty": null,
+   "status": "to be confirmed by AEROEX",
+   "where": "Tray and collar to the machine roof",
+   "source": "Not in the supplied CAD or ERP"
+  }
+ ],
+ "flange": {
+  "thicknessM": 0.0015,
+  "source": "M05SUB-0041-XC tray sheet, measured: plate underside 1.5 mm below its top face (data/bases/standard.json); the flanges are the same sheet"
+ }
+}

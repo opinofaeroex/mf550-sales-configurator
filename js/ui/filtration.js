@@ -1,0 +1,303 @@
+import * as THREE from 'three';
+import { Filtration, setUnitSeat } from '../sim/Filtration.js';
+import { Cutaway } from '../sim/Cutaway.js';
+import { ASSETS, HEPA, mountingOf, pendingReason } from '../config/catalog.js';
+
+/**
+ * Filtration view: the inside of the Mist-Fit 550 with the particle illustration (sim/Filtration.js), the inside views
+ * (sim/Cutaway.js), stage labels pinned in 3D, and a step-by-step presentation — like the AEROEX explainer videos:
+ * a numbered step, its title and text, a progress line, the camera moving to each stage.
+ *
+ *   'unit'    — the configured product (base + unit), the air entering at the unit's inlet;
+ *   'machine' — the full process on the demonstration CNC lathe (installation view, installed state): mist and smoke
+ *               start in the machine enclosure and are drawn out through the opening into the unit.
+ *
+ * Texts: stage names from the unit CAD and the assembly instructions; the Stage 1 and Stage 2 sentences are quoted
+ * from AEROEX's product page (aeroex.com, Mist-Fit). No airflow, efficiency or particle figure is computed or shown.
+ */
+const STEP_T = 7.0;                                                // seconds per presentation step while playing
+export const DISCLAIMER = 'Illustration of the filtration principle \u2014 not an airflow or efficiency simulation.';
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const smooth = (u) => u * u * (3 - 2 * u);
+
+export function stepsFor(view, machine) {
+  const h = HEPA.find((x) => x.id === view.selection.hepa), m = mountingOf(view.selection.mounting);
+  const steps = [];
+  if (machine) {
+    steps.push({ id: 'source', short: 'Source', title: 'Mist and smoke source', sub: 'Machining zone (demonstration machine)', text: 'While the machine cuts, coolant mist, oil droplets and smoke fill its enclosure.' });
+    steps.push({ id: 'inlet', short: 'Inlet', title: 'Into the collector', sub: `${m.long} \u00b7 unit inlet`, text: `The Mist-Fit 550 draws the air out through the opening${m.id === 'floor-stand' || m.id === 'machine-stand' ? ' and the hose' : ''} and the ${m.long.toLowerCase()} into its inlet at the bottom of the unit.` });
+  } else {
+    steps.push({ id: 'inlet', short: 'Inlet', title: 'Inlet', sub: `${m.long} \u00b7 unit inlet`, text: 'The contaminated air from the machine enters the Mist-Fit 550 at the bottom of the unit, through the mounting base.' });
+  }
+  steps.push({ id: 'stage1', short: 'Stage 1', title: 'Filter Stage 1', sub: 'Innovative Mechanical Element', text: 'The Innovative Mechanical Element separates up to 90% of the oil mist and swarf. The smooth metal surfaces quickly drain fluid back to the machine.', cite: 'AEROEX product page (aeroex.com, Mist-Fit)' });
+  steps.push({ id: 'stage2', short: 'Stage 2', title: 'Filter Stage 2', sub: 'Demister Element', text: 'The Demister Element supports the 1st stage to ensure up to 95% of the mist and swarf is removed with washable filters.', cite: 'AEROEX product page (aeroex.com, Mist-Fit)' });
+  steps.push({ id: 'impeller', short: 'Impeller', title: 'Motorized Impeller', sub: 'Draws the air through the unit', text: 'The impeller draws the air in below it and up through the unit, to the final filter stage.', cite: 'Mist-Fit 550 assembly instructions (step 34)' });
+  steps.push({ id: 'hepa', short: 'HEPA', title: `HEPA Filter ${h.label}`, sub: `Selected option \u00b7 ${h.size}`, text: `The HEPA filter of this configuration (${h.label}, ${h.size}) captures the remaining fine particles and smoke.` });
+  steps.push({ id: 'outlet', short: 'Outlet', title: 'Clean Air Outlet', sub: 'Top of the unit', text: 'The filtered air leaves through the top of the unit.' });
+  return steps;
+}
+
+export class FiltrationView {
+  constructor({ viewer, product, install, store, tags }) {
+    Object.assign(this, { viewer, product, install, store, tags });
+    setUnitSeat([...ASSETS.mf550.frame.seat]);
+    this.sim = new Filtration({ viewer, product });
+    this.cut = new Cutaway({ viewer, product });
+    this.active = false; this.mode = 'unit'; this.view = 'xray'; this.particles = true;
+    this.playing = false; this.step = 0; this.t = 0; this.speed = 1; this.steps = [];
+    this.listeners = new Set(); this.glide = null; this.autoCamera = true;
+    const c = viewer.controls; let gesture = false;
+    c.addEventListener('start', () => { gesture = true; });
+    c.addEventListener('end', () => { gesture = false; });
+    c.addEventListener('change', () => { if (gesture && this.active && !this.settingCamera && this.autoCamera) { this.autoCamera = false; this.glide = null; this.emit(); } });
+  }
+
+  onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit() { for (const fn of this.listeners) fn(this.state()); }
+
+  state() {
+    const v = this.store.view;
+    return {
+      active: this.active, mode: this.mode, view: this.view, particles: this.particles, playing: this.playing, speed: this.speed,
+      step: this.step, t: this.t, steps: this.steps, autoCamera: this.autoCamera,
+      carbon: v.selection.carbon ? `${ASSETS['carbon-unit'].label}: selected, not shown \u2014 ${pendingReason('carbon-unit')}.` : '',
+      stats: this.sim.stats,
+    };
+  }
+
+  /** Open the filtration view ('unit' or 'machine'). */
+  async open(mode = 'unit') {
+    if (this.active && this.mode === mode) return;
+    if (this.active) this.teardown({ keepInstall: mode === 'machine' });
+    this.mode = mode;
+    await this.product.ready;
+    if (mode === 'machine') {
+      this.enteredInstall = this.enteredInstall || !this.install.active;
+      if (!this.install.active) await this.install.enter();
+      this.install.pause(false);
+      await this.install.go(4, { play: false });
+      this.install.autoCamera = false;
+    } else if (this.install.active) {
+      if (this.enteredInstall) { this.install.exit(); this.enteredInstall = false; }
+    }
+    this.active = true; this.step = 0; this.t = 0; this.autoCamera = true;
+    this.steps = stepsFor(this.store.view, mode === 'machine');
+    this.viewer.setLightingMode('internal');
+    this.cut.set(this.view, { machine: mode === 'machine' ? this.install.machine : null });
+    this.sim.setVisible(this.particles);
+    this.sim.start({ hepa: this.store.view.selection.hepa, machinePlace: mode === 'machine' ? this.install.state().place : null });
+    this.updateTags();
+    this.goto(0, { play: true });
+    // configuration changes while open: same step, new HEPA / base
+    if (!this.unsub) this.unsub = this.store.subscribe(() => this.reconfigure());
+    this.emit();
+  }
+
+  async reconfigure() {
+    if (!this.active) return;
+    await this.product.ready; if (this.install.active) await this.install.product.ready;
+    const step = this.steps[this.step] && this.steps[this.step].id;
+    this.steps = stepsFor(this.store.view, this.mode === 'machine');
+    this.step = Math.max(0, this.steps.findIndex((s) => s.id === step));
+    this.cut.set(this.view, { machine: this.mode === 'machine' ? this.install.machine : null });
+    this.sim.refresh({ hepa: this.store.view.selection.hepa, machinePlace: this.mode === 'machine' ? this.install.state().place : null });
+    this.updateTags(); this.focus(true); this.emit();
+  }
+
+  /** Leave the filtration view: original materials, no particles, no labels; the scene as it was. */
+  close() { this.teardown(); this.emit(); }
+
+  teardown({ keepInstall = false } = {}) {
+    this.playing = false; this.loopId = (this.loopId || 0) + 1;
+    this.sim.stop(); this.cut.reset(); this.tags.clear('flt:');
+    this.viewer.setLightingMode('product');
+    if (!keepInstall && this.mode === 'machine' && this.enteredInstall && this.install.active) { this.install.exit(); this.enteredInstall = false; }
+    else if (this.install.active) { this.install.autoCamera = true; this.install.focus(true); }
+    if (!this.install.active) this.viewer.resetCamera(true);
+    this.active = false;
+  }
+
+  // --------------------------------------------------------------------------------------------------------------
+  // playback
+  // --------------------------------------------------------------------------------------------------------------
+
+  goto(i, { play = this.playing } = {}) {
+    this.step = Math.max(0, Math.min(this.steps.length - 1, i)); this.t = 0; this.autoCamera = true;
+    this.focus(true);
+    if (play) this.resume(); else { this.highlight(); this.emit(); }
+  }
+
+  next() { this.goto(this.step + 1); }
+  prev() { this.goto(this.step - 1); }
+  replay() { this.sim.refresh({}); this.goto(0, { play: true }); }
+
+  /** Back to the start: particles cleared, first step, paused. */
+  reset() { this.pause(); this.sim.refresh({}); this.goto(0, { play: false }); }
+
+  pause() { this.playing = false; this.loopId = (this.loopId || 0) + 1; this.emit(); }
+
+  resume() {
+    if (!this.active) return;
+    this.playing = true; this.emit();
+    const id = (this.loopId = (this.loopId || 0) + 1); let last = performance.now();
+    const tick = (now) => {
+      if (id !== this.loopId || !this.playing || !this.active) return;
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      this.advance(dt);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Move the illustration and the presentation on by dt seconds (the live loop; tests call it directly). */
+  advance(dt) {
+    this.sim.frame(dt);
+    this.t += dt * this.speed;
+    if (this.t >= STEP_T) {
+      if (this.step < this.steps.length - 1) { this.step++; this.t = 0; this.focus(true); this.emit(); } else this.t = STEP_T;
+    }
+    this.highlight();
+    this.applyCamera();
+    if (Math.floor(this.t * 5) !== this.lastTick) { this.lastTick = Math.floor(this.t * 5); this.emit(); }
+  }
+
+  setSpeed(x) { this.speed = x; this.sim.speed = x; this.emit(); }
+  setView(v) { this.view = v; if (this.active) this.cut.set(v, { machine: this.mode === 'machine' ? this.install.machine : null }); this.highlight(); this.emit(); }
+  setParticles(on) { this.particles = on; this.sim.setVisible(on); this.emit(); }
+
+  // --------------------------------------------------------------------------------------------------------------
+  // camera, labels, highlight
+  // --------------------------------------------------------------------------------------------------------------
+
+  /** The view of a step: the stage it presents, from the front-right, close enough to see the particles. */
+  poseOf(id) {
+    const A = this.sim.anchors(); if (!A) return null;
+    const u = this.product.slots.product.object, q = u.getWorldQuaternion(new THREE.Quaternion());
+    const front = new THREE.Vector3(1, 0, 0).applyQuaternion(q), side = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    const dirFor = (f, s, up) => front.clone().multiplyScalar(f).addScaledVector(side, s).add(new THREE.Vector3(0, up, 0)).normalize();
+    const P = {
+      source: () => ({ target: A.source, dir: dirFor(0.8, 0.55, 0.5), dist: 2.4 }),
+      inlet: () => ({ target: this.mode === 'machine' && A.source ? A.inlet.clone().lerp(new THREE.Vector3(...this.install.state().place.opening.centre), 0.5) : A.inlet, dir: dirFor(0.8, 0.6, 0.35), dist: this.mode === 'machine' ? 1.9 : 1.3 }),
+      stage1: () => ({ target: A.stage1, dir: dirFor(0.85, 0.5, 0.4), dist: 1.05 }),
+      stage2: () => ({ target: A.stage2, dir: dirFor(0.85, 0.5, 0.42), dist: 1.05 }),
+      impeller: () => ({ target: A.impeller, dir: dirFor(0.8, 0.55, 0.45), dist: 1.1 }),
+      hepa: () => ({ target: A.hepa, dir: dirFor(0.8, 0.55, 0.6), dist: 1.15 }),
+      outlet: () => ({ target: A.outlet, dir: dirFor(0.75, 0.6, 0.5), dist: 1.5 }),
+    }[id];
+    if (!P) return null;
+    const p = P(); if (!p.target) return null;
+    // keep the stage at the right of the view (the step card is on the left)
+    const left = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), p.dir).normalize();
+    const target = p.target.clone().addScaledVector(left, 0.11 * p.dist);
+    return { position: target.clone().addScaledVector(p.dir, p.dist), target };
+  }
+
+  focus(animate = true) {
+    const s = this.steps[this.step]; if (!s) return;
+    const to = this.poseOf(s.id); if (!to) return;
+    this.autoCamera = true;
+    const from = { position: this.viewer.camera.position.clone(), target: this.viewer.controls.target.clone() };
+    this.glide = animate ? { from, to, start: performance.now() } : null;
+    if (!animate) this.setCamera(to);
+    if (!this.playing) this.viewer.moveTo(to, animate);
+  }
+
+  applyCamera() {
+    if (!this.autoCamera || !this.glide) return;
+    const k = smooth(clamp01((performance.now() - this.glide.start) / 1400));
+    this.setCamera({ position: this.glide.from.position.clone().lerp(this.glide.to.position, k), target: this.glide.from.target.clone().lerp(this.glide.to.target, k) });
+    if (k >= 1) this.glide = null;
+  }
+
+  setCamera({ position, target }) {
+    const v = this.viewer; v.moveId = (v.moveId || 0) + 1; this.settingCamera = true; v.stopInertia();
+    v.camera.position.copy(position); v.controls.target.copy(target); v.camera.lookAt(target); v.controls.update();
+    this.settingCamera = false; v.requestRender();
+  }
+
+  highlight() {
+    const s = this.steps[this.step]; if (!s) return;
+    const k = 0.55 + 0.45 * Math.sin(performance.now() / 260);
+    const h = this.product.slots.hepa.object;
+    const map = { stage1: ['n29'], stage2: ['n66'], impeller: ['n190'], hepa: h ? [h] : [] };
+    this.cut.highlight(map[s.id] || [], map[s.id] ? k : 0);
+    for (const [id] of this.tags.items) if (id.startsWith('flt:')) this.tags.items.get(id).el.classList.toggle('is-current', id === `flt:${s.id}`);
+  }
+
+  updateTags() {
+    this.tags.clear('flt:');
+    const A = () => this.sim.anchors() || {};
+    const sideOf = (box) => () => { const a = A(); return a.boxes && a[box] ? a[box] : null; };
+    const h = HEPA.find((x) => x.id === this.store.view.selection.hepa);
+    const at = (id) => () => A()[id] || null;
+    // label sides chosen so neighbouring stages never overlap: stage 1 below-right, stage 2 above-right, impeller left
+    const T = [
+      ['stage1', 'Filter Stage 1', 'Innovative Mechanical Element', 80, 55],
+      ['stage2', 'Filter Stage 2', 'Demister Element', 80, -75],
+      ['impeller', 'Motorized Impeller', '', -80, -30],
+      ['hepa', `HEPA Filter ${h.label}`, h.size, 80, -40],
+      ['outlet', 'Clean Air Outlet', '', 60, -60],
+    ];
+    if (this.mode === 'machine') T.unshift(['source', 'Mist and smoke source', 'machining zone (demonstration machine)', 70, -50]);
+    T.push(['inlet', 'Inlet', '', -80, 45]);
+    void sideOf;
+    for (const [id, title, sub, dx, dy] of T) this.tags.set(`flt:${id}`, { at: at(id), title, sub, dx, dy, cls: 'tag-flt' });
+  }
+}
+
+/** The filtration controls: entry button, step card, control bar. */
+export function filtrationPanel(fv, { refit = () => {} } = {}) {
+  const $ = (id) => document.getElementById(id);
+  const vp = $('viewport'), btn = $('btn-filtration'), bar = $('flt-bar'), card = $('flt-card'), steps = $('flt-steps');
+  btn.addEventListener('click', async () => {
+    if (fv.active) { fv.close(); return; }
+    btn.disabled = true;
+    try { await fv.open(fv.install.active ? 'machine' : 'unit'); } catch (e) { console.error('[filtration]', e); }
+    btn.disabled = false;
+  });
+  $('flt-prev').addEventListener('click', () => fv.prev());
+  $('flt-next').addEventListener('click', () => fv.next());
+  $('flt-play').addEventListener('click', () => (fv.playing ? fv.pause() : fv.resume()));
+  $('flt-replay').addEventListener('click', () => fv.replay());
+  $('flt-reset').addEventListener('click', () => fv.reset());
+  $('flt-focus').addEventListener('click', () => fv.focus(true));
+  $('flt-exit').addEventListener('click', () => fv.close());
+  $('flt-xray').addEventListener('click', () => fv.setView(fv.view === 'xray' ? 'off' : 'xray'));
+  $('flt-section').addEventListener('click', () => fv.setView(fv.view === 'section' ? 'off' : 'section'));
+  $('flt-particles').addEventListener('click', () => fv.setParticles(!fv.particles));
+  $('flt-speed').addEventListener('change', (e) => fv.setSpeed(Number(e.target.value)));
+  $('flt-machine').addEventListener('click', async (e) => { e.currentTarget.disabled = true; try { await fv.open(fv.mode === 'machine' ? 'unit' : 'machine'); } finally { e.currentTarget.disabled = false; } });
+  let shownSteps = '';
+  fv.onChange(render);
+  function render(st) {
+    btn.setAttribute('aria-pressed', String(st.active));
+    vp.classList.toggle('is-filtration', st.active);
+    bar.hidden = card.hidden = !st.active;
+    if (!st.active) { refit(); return; }
+    const key = st.steps.map((s) => s.id + s.title).join();
+    if (key !== shownSteps) {
+      shownSteps = key;
+      steps.replaceChildren(...st.steps.map((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'flt-step'; b.dataset.step = String(i); b.textContent = `${String(i + 1).padStart(2, '0')} ${s.short || s.title}`; b.title = s.sub ? `${s.title} \u00b7 ${s.sub}` : s.title; b.addEventListener('click', () => fv.goto(i, { play: true })); return b; }));
+    }
+    for (const b of steps.children) b.setAttribute('aria-current', String(Number(b.dataset.step) === st.step));
+    const s = st.steps[st.step];
+    $('flt-num').textContent = `${String(st.step + 1).padStart(2, '0')}`; $('flt-of').textContent = `/ ${String(st.steps.length).padStart(2, '0')}`;
+    $('flt-title').textContent = s.title; $('flt-sub').textContent = s.sub || ''; $('flt-text').textContent = s.text;
+    $('flt-cite').textContent = s.cite ? `Source: ${s.cite}` : ''; $('flt-cite').hidden = !s.cite;
+    $('flt-carbon').textContent = st.carbon; $('flt-carbon').hidden = !st.carbon;
+    $('flt-disclaimer').textContent = DISCLAIMER;
+    $('flt-play').textContent = st.playing ? 'Pause' : 'Play';
+    $('flt-xray').setAttribute('aria-pressed', String(st.view === 'xray'));
+    $('flt-section').setAttribute('aria-pressed', String(st.view === 'section'));
+    $('flt-particles').setAttribute('aria-pressed', String(st.particles));
+    $('flt-machine').setAttribute('aria-pressed', String(st.mode === 'machine'));
+    $('flt-machine').textContent = st.mode === 'machine' ? 'Unit only' : 'With CNC machine';
+    $('flt-focus').setAttribute('aria-pressed', String(st.autoCamera));
+    $('flt-prev').disabled = st.step === 0; $('flt-next').disabled = st.step === st.steps.length - 1;
+    const prog = $('flt-progress');
+    if (prog.children.length !== st.steps.length) prog.replaceChildren(...st.steps.map(() => { const i = document.createElement('span'); i.append(document.createElement('i')); return i; }));
+    [...prog.children].forEach((seg, i) => { seg.firstChild.style.width = `${i < st.step ? 100 : i > st.step ? 0 : Math.round(100 * Math.min(1, st.t / STEP_T))}%`; });
+    refit();
+  }
+  return { render };
+}

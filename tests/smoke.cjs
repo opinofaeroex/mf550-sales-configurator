@@ -192,7 +192,7 @@ async function openPage(browser, viewport, hash = '') {
     });
     for (const x of iv.out) check(x.seatErr < 1e-4 && x.unitOnSeat < 5e-4 && x.variantsOk && x.hoseOk && x.steps && x.ok && x.text,
       `installation ${x.m}: product on its demonstration seat (${(x.seatErr * 1000).toFixed(2)} mm), unit on the tray, the machine's adapted parts and ${x.m === 'floor-stand' || x.m === 'machine-stand' ? 'hose' : 'no hose'} shown, 5 steps (machine → location → base → unit → installed); pipeline check: no part intersects the machine`);
-    check(iv.exploded > 0.2 && iv.back, 'exploded view lifts the unit; Back to Product View restores the product scene');
+    check(iv.exploded > 0.2 && iv.back, `exploded view lifts the unit (${(iv.exploded * 1000).toFixed(0)} mm); Back to Product View restores the product scene`);
 
 
     console.log('\n[6] component labels: click / tap a part (configurator)');
