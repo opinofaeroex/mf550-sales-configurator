@@ -20,3 +20,9 @@ private/
 # mesh stays out until its mounting position is confirmed (it is not shown by the app yet).
 !assets/models/filters/hepa-95.glb
 !assets/models/filters/hepa-99.glb
+# v0.8: the supplied tool display meshes (drill, ratchet) — unchanged copies of the ones the Mist-Fit 550 assembly app
+# already publishes (public/assets/unit/tools) — and the 1/4-20 hex nut display mesh (Floor Stand kit part 099MHN-0001,
+# already part of the public floor-stand.glb), under the same rule as the bases
+!assets/models/tools/drill.glb
+!assets/models/tools/ratchet.glb
+!assets/models/hardware/hex-nut-1-4-20.glb
