@@ -54,6 +54,8 @@ async function openPage(browser, viewport, hash = '') {
     check(cat.example === 'MF550-OFFPED-H99-C1' && cat.refused, `deterministic keys (Offset Pedestal, HEPA 99 %, carbon → ${cat.example}); an unknown mounting or HEPA value is refused and the state is unchanged`);
 
     console.log('\n[2] all 24 configurations through the controls');
+    // the configuration controls alone (picking a base also opens the large machine view: tested in tests/v08.cjs)
+    await page.evaluate(() => { app.stage.auto = false; });
     const r = await page.evaluate(async () => {
       const a = app, $ = (s) => document.querySelector(s), wait = (ms) => new Promise((res) => setTimeout(res, ms));
       const loads0 = a.library.loads, out = []; let filterMoves = 0, mountMoves = 0;
@@ -169,7 +171,7 @@ async function openPage(browser, viewport, hash = '') {
 
     console.log('\n[5] installation view (demonstration machine)');
     await page.click('#btn-install');
-    await page.waitForFunction(() => app.install.active, null, { timeout: 120000 });
+    await page.waitForFunction(() => app.install.active && !document.getElementById('btn-install').disabled, null, { timeout: 120000 });
     const iv = await page.evaluate(async () => {
       const a = app, out = [], data = a.install.data;
       for (const m of ['standard', 'pedestal', 'offset-pedestal', 'side-mount', 'floor-stand', 'machine-stand']) {
@@ -187,7 +189,7 @@ async function openPage(browser, viewport, hash = '') {
         out.push({ m, seatErr: seat.distanceTo(new a.THREE.Vector3(...d.seat)), unitOnSeat: Math.abs(ub.min.y - d.seat[1]), variantsOk, hoseOk, steps: s0 && s1 && s2 && s3, ok: d.checks.ok, text: document.getElementById('inst-text').textContent.length > 20 });
       }
       a.install.setExploded(true); const ex = a.product.slots.product.object.position.y; a.install.setExploded(false); const ex0 = a.product.slots.product.object.position.y;
-      document.getElementById('btn-install').click();
+      document.getElementById('btn-install').click(); a.expanded.set(false, { animate: false });
       return { out, exploded: ex - ex0, back: !a.install.active && a.product.root.position.length() === 0 && document.getElementById('inst-card').hidden };
     });
     for (const x of iv.out) check(x.seatErr < 1e-4 && x.unitOnSeat < 5e-4 && x.variantsOk && x.hoseOk && x.steps && x.ok && x.text,
@@ -282,10 +284,12 @@ async function openPage(browser, viewport, hash = '') {
 
     console.log('\n[7] installation stage bar (real clicks) and labels in the installation view');
     await page.evaluate(async () => { app.store.set({ mounting: 'machine-stand', hepa: 'h99' }); await app.product.ready; });
-    await page.click('#btn-install'); await page.waitForFunction(() => app.install.active, null, { timeout: 120000 }); await page.waitForTimeout(800);
-    const tops = await page.evaluate(() => ['inst-prev', 'inst-next', 'inst-play', 'inst-replay', 'inst-focus', 'inst-explode', 'btn-view-reset', ...[...document.querySelectorAll('#inst-steps button')].map((b, i) => (b.id = `stage-chip-${i}`))]
+    await page.click('#btn-install'); await page.waitForFunction(() => app.install.active && !document.getElementById('btn-install').disabled, null, { timeout: 120000 }); await page.waitForTimeout(800);
+    // the stages play in real time: on this software renderer the full-window view is rendered at half resolution
+    await page.evaluate(() => { app.viewer.renderer.setPixelRatio(0.5); app.viewer.resize(); });
+    const tops = await page.evaluate(() => ['inst-prev', 'inst-next', 'inst-play', 'inst-replay', 'inst-focus', 'inst-explode', 'inst-exit', 'btn-view-reset', 'vp-exit', 'x-install', ...[...document.querySelectorAll('#inst-steps button')].map((b, i) => (b.id = `stage-chip-${i}`))]
       .map((id) => { const el = document.getElementById(id), r = el.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { id, ok: top === el || el.contains(top) || (el.closest('label') && el.closest('label').contains(top)) }; }));
-    check(tops.every((x) => x.ok), `every control over the 3D view receives the click (the canvas is beneath them): ${tops.filter((x) => !x.ok).map((x) => x.id).join(', ') || 'all 12'}`);
+    check(tops.every((x) => x.ok), `every control over the 3D view receives the click (the canvas is beneath them): ${tops.filter((x) => !x.ok).map((x) => x.id).join(', ') || `all ${tops.length}`}`);
     const chips = [];
     for (let i = 0; i < 5; i++) {
       await page.click(`#stage-chip-${i}`); await page.waitForTimeout(250);
@@ -341,7 +345,9 @@ async function openPage(browser, viewport, hash = '') {
     await page.click('#inst-focus'); await page.waitForTimeout(900);
     const ref = await page.evaluate(() => { const a = app, want = a.install.stagePose(a.install.stage, a.install.t); return { auto: a.install.autoCamera, pressed: document.getElementById('inst-focus').getAttribute('aria-pressed'), err: a.viewer.camera.position.distanceTo(want.position) }; });
     check(!moved.auto && moved.pressed === 'false' && ref.auto && ref.pressed === 'true' && ref.err < 0.05, `turning the view stops the stage camera; Refocus brings the camera back to the stage (${(ref.err * 1000).toFixed(0)} mm)`);
-    await page.click('#btn-install'); await page.waitForFunction(() => !app.install.active);
+    await page.click('#inst-exit'); await page.waitForFunction(() => !app.install.active);
+    await page.evaluate(() => { app.viewer.renderer.setPixelRatio(1); app.viewer.resize(); });
+    await page.evaluate(() => app.expanded.set(false, { animate: false }));
     check(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors.slice(0, 3)) : ''}`);
 
     console.log('\n[3] selectors, keyboard, reset, address');

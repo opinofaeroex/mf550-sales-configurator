@@ -1,0 +1,40 @@
+{
+ "mounting": "floor-stand",
+ "kit": "M05SIK-0026-XD + M05SIK-0011-XC",
+ "title": "Hardware: Floor Stand",
+ "drawing": null,
+ "operations": [
+  {
+   "id": "base",
+   "stage": 2,
+   "holes": "holes.json",
+   "bolt": "hex-bolt",
+   "title": "Standard tray to the stand top",
+   "where": "Down through the tray plate's 4 clearance holes and the stand top",
+   "washer": "head",
+   "nut": "below",
+   "source": "No drawing for this kit: the Standard tray is bolted to the stand top as the Base Plate drawing M05SIK-0001-XE bolts it to a machine roof (agreed with AEROEX): Hex Bolt 1/4\"-20 (x4) with 1/4\" Sealing Washer; Hex Nut 1/4\"-20 (x4) under the stand top."
+  },
+  {
+   "id": "unit",
+   "stage": 3,
+   "title": "Mist-Fit 550 to the tray",
+   "holes": "slots",
+   "bolt": "hex-bolt",
+   "washer": "head",
+   "nut": "clip-nut",
+   "where": "Through the tray's 8 flange slots into the unit's 8 clip nuts",
+   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD."
+  }
+ ],
+ "flags": [
+  {
+   "title": "Floor Stand to the floor",
+   "text": "Not on any supplied drawing: to be confirmed by AEROEX."
+  }
+ ],
+ "flange": {
+  "thicknessM": 0.0015,
+  "source": "tray sheet, measured: plate underside 1.5 mm below its top face (data/bases/*.json); the flanges are the same sheet"
+ }
+}

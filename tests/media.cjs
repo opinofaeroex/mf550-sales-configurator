@@ -107,7 +107,11 @@ async function render(page, mounting, opts) {
     const r1 = await render(page, 'pedestal', small), r2 = await render(page, 'pedestal', small);
     const mdat = (b) => { for (let o = 0; o + 8 <= b.length;) { const n = b.readUInt32BE(o), t = b.subarray(o + 4, o + 8).toString(); if (t === 'mdat') return b.subarray(o + 8, o + n); if (n < 8) break; o += n; } return null; };
     const h = (b) => b && crypto.createHash('sha256').update(b).digest('hex');
-    check(h(mdat(r1.buf)) === h(mdat(r2.buf)) && r1.frames === Math.round(tl.duration * 2), `the video renderer (for the revised set) still works: rendering a mounting again gives the identical encoded video (${r1.frames} frames; only the MP4 creation time differs)`);
+    // since v0.8 stages 3 and 4 carry the base and unit fastening, so their length depends on the mounting: the video follows the installation view's own durations
+    const endCard = r1.duration - r1.stages[r1.stages.length - 1].end, hwLonger = r1.stages[2].end - r1.stages[2].start > 0 && r1.stages[r1.stages.length - 1].end - r1.stages[0].start > tl.total - 0.01;
+    const same = h(mdat(r1.buf)) === h(mdat(r2.buf));
+    check(same && r1.frames === r2.frames && hwLonger && endCard > 0 && Math.abs(r1.duration - Math.round((r1.stages[r1.stages.length - 1].end + endCard) * 2) / 2) < 1e-6,
+      `the video renderer (for the revised set) still works: rendering a mounting again gives the identical encoded video (${r1.frames} frames, ${r1.duration.toFixed(1)} s with the pedestal fastening; only the MP4 creation time differs)${same ? '' : ' — encoded data differ'}`);
     check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 
     console.log('\n[M2] AR');

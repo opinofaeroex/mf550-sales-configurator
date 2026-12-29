@@ -1,0 +1,7 @@
+{
+  "machine": "TT1800SY demonstration model",
+  "units": "m",
+  "centre": [1.89, 1.30, -0.45],
+  "half": [0.30, 0.17, 0.22],
+  "source": "The demonstration machine has no interior: its cutting area is placed behind the sliding-door window (Door_Window_Glass in data/cnc-lathe-tt1800sy.json: x 1.55 to 2.23 m, y 1.07 to 1.70 m) — at the window's centre in x, 0.08 m below its centre in y, 0.45 m inside the front panel. Mist, smoke and metal fines of the filtration illustration start there and nowhere else. An illustration position, not a machine specification."
+}

@@ -5,7 +5,7 @@ Carbon Filter Unit yes / no = 24 configurations), see it in 3D, click any part t
 installation on a CNC lathe, view it in AR, save it, request a quote and share a 7-day read-only presentation with a
 customer. (Sending the installation video is built but **on hold** while the videos are revised.)
 
-**Version 0.7.0.** Live: <https://opinofaeroex.github.io/mf550-sales-configurator/>
+**Version 0.8.0.** Live: <https://opinofaeroex.github.io/mf550-sales-configurator/>
 
 ## Status
 
@@ -19,9 +19,11 @@ customer. (Sending the installation video is built but **on hold** while the vid
 | Component labels: click or tap the CNC machine ("CNC Machine"), the base (its mounting name), any of the 231 unit parts (names from the assembly app), the HEPA filter (with the selected option) | **Tested** (mouse and touch) | highlight + label with a leader that follows the part when the camera or the part moves; empty space clears it |
 | HEPA 95 % and 99 % filters from the supplied CAD, each in the unit's HEPA seat; highlight on an option change; Filter view | **Tested** (placement to 0.01 mm) | 95 % = 4 in deep (MF55-F004), 99 % = 8 in deep (MF55-F005): different geometry |
 | Carbon Filter Unit in 3D | **Waiting for its mounting position** | model received and converted; not drawn on the unit until AEROEX confirms where it mounts — said in the option, summary and 3D view |
-| Black studio rendering: physically based materials by part class, camera-relative key / fill / rim lights, floor light pool | **Tested** (classes, lights behind the product, backdrop) | geometry unchanged; procedural surface detail in the shader (no texture files) |
-| Standard Base hardware animation (stage 4): 8 serrated flange bolts 1/4-20 × 3/4 in into the unit's 8 clip nuts, synchronized hardware panel | **Tested** (seating to 0.5 mm, no pass-through, panel ↔ 3D) | bolt type confirmed by AEROEX; the base-to-machine fixing is still to be confirmed; other mountings show no hardware |
-| Filtration view: particles through Stage 1 → Stage 2 → impeller → HEPA → outlet, X-ray / Section, step presentation, with or without the CNC machine | **Tested** (capture per stage, particles inside the walls, controls, configuration sync) | an illustration, not a flow or efficiency simulation (said on screen) |
+| Black studio rendering: physically based materials by part class, camera-relative key / fill / rim lights, floor light pool | **Tested** (classes, lights behind the product, backdrop; v0.8: even panels at 0.36 m, light HEPA filter frame) | geometry unchanged; procedural surface detail in the shader (no texture files) |
+| Fastening with the drill (all six bases): base to machine (stage 3) and unit to tray (stage 4) — hardware shown, placed, driven with the supplied cordless drill (on the bolt heads, or on the nuts inside the machine where the heads have no room), panel in step | **Tested** (tool access and collisions sampled over the whole time line, socket on the axis, seating, panel ↔ 3D, play / pause / replay, base switching) | fasteners per the AEROEX installation drawings M05SIK-0001-XE, -0005-XG, -0004-XF (Offset Pedestal and stands: closest drawing, agreed); 2 Side Mount unit bolts have no room for a tool (flagged); stand to floor / machine to be confirmed |
+| Compact layout: smaller header, cards, filtration panel and mounting strip; one type scale; no camera hint text | **Tested** (3D view 50–56 % larger than v0.7 at 1920 × 1000 and 1366 × 768) | orbit, zoom and pan unchanged |
+| Large view on demand: picking a base (top cards, strip, bar) opens the full-window view with the unit at work on the machine; View Installation opens the installation in it; configuration bar (mountings, HEPA, carbon, ID, installation, exit) | **Tested** | one layout state for the whole app; content, stage, time and camera are kept when the layout changes |
+| Filtration view: particles through Stage 1 → Stage 2 → impeller → HEPA → outlet, X-ray / Section, step presentation, with or without the CNC machine; "in operation" when a base is picked; metal fines caught at Stage 1; caught liquid draining back to the machine | **Tested** (capture per stage, source only in the cutting zone, metal fines, drainage, particles inside the walls, controls, configuration sync) | an illustration, not a flow or efficiency simulation (said on screen); the demonstration machine's cutting zone is placed behind its door window |
 | aeroex.com interactions: door lock, + / − on the filter stages with descriptions, fading buttons, Explore in 3D with the mountings, full screen, touch | **Tested** (mouse and touch) | the door comes off as the CAD allows (4 bolts) — no hinge invented |
 | Small AEROEX icon (browser tab) in the page background blue #12305a | **Tested** | the header logo is unchanged |
 | Installation player: 5 stages per mounting, each stage button plays its own stage, Previous / Next, Play / Pause / Resume, Replay stage, Refocus, progress line, exploded | **Tested** (real clicks) | demonstration machine and layout, **not an installation drawing** |
@@ -38,6 +40,10 @@ customer. (Sending the installation video is built but **on hold** while the vid
 | Input | Needed for |
 | --- | --- |
 | Where and how the Carbon Filter Unit (MF05-F011-XD) mounts on the Mist-Fit 550 | Carbon in 3D, AR |
+| How the Floor Stand is fixed to the floor and the Machine Stand to the machine | Their base-to-site fastening step |
+| Drawings for the Offset Pedestal and the two stands (the closest drawings are used, as agreed) | Confirming those base fixings |
+| Bolt lengths of the installation drawings (drawn 3/4 in, as the unit CAD's bolt) | Exact bolt lengths in the animation |
+| How the 2 unit bolts on the wall side of the Side Mount are reached (22 mm between tray flange and wall plate: no room for the supplied drill or ratchet) | A tool for those 2 bolts (turned by hand in the animation now) |
 | How the 4 in HEPA 95 % filter is held down (the unit CAD's Filter Clamp is set for the 8 in filter: 100 mm gap) | A correct clamp position for the 95 % option |
 | The adjustments wanted in the installation videos | Re-rendering and releasing the videos (SEND VIDEO, customer page) |
 | AEROEX installation drawings (openings, hose routes, machine data) | A real installation view instead of the demonstration |
@@ -59,7 +65,8 @@ functions say they need the project and stay disabled.
 ```bash
 npm install                                  # Playwright (Chromium)
 npm test                                     # catalog, 24 configurations, bases, HEPA and carbon filters, labels, stage bar, installation, layout
-npm run test:v07                             # rendering, Standard Base hardware, filtration view, website interactions, touch
+npm run test:v07                             # rendering, filtration view, website interactions, touch
+npm run test:v08                             # layout, large view on base pick, materials up close, drill fastening on all six bases, filtration in operation
 npm run test:backend                         # sign-in, save / update, quote, SEND VIDEO, links, customer page (simulated Supabase API)
 MF550_VIDEOS=<folder> npm run test:media     # videos on hold (or, when released, the six files: ffprobe, frames, playback), USDZ, AR fallback
 npm run test:db                              # database rules on a throw-away PostgreSQL 15+
@@ -100,10 +107,60 @@ minute. To connect the backend, fill in `js/config/backend.js` with the project 
 | `pipeline/convert_cnc.py`, `cnc_demo.py` | CNC STEP → GLB; demonstration openings and hoses per mounting + `data/installation/tt1800sy-demo.json` |
 | `tools/render_thumbs.cjs` | Card and product images from the 3D models |
 | `js/scene/Materials.js`, `pipeline/material_classes.py` | Material system: class per part (`data/components/materials.json`), procedural surface in the shader |
-| `js/install/Hardware.js`, `data/hardware/standard.json` | Hardware of the Standard Base: data, bolt geometry from the CAD, measured seats, paths, panel state |
+| `js/install/Hardware.js`, `js/install/Fastening.js` | Installation hardware of every base: the two joints, bolts / washers / nuts from the CAD, tool access checked against the scene, paths, time line, camera, panel rows |
+| `data/hardware/<mounting>.json`, `fasteners.json`, `holes.json` | Joints per base (fasteners and sides per the drawings), the fastener catalogue, the fixing holes measured in the kit CAD (`pipeline/base_fixings.py`) |
+| `data/tools.json`, `assets/models/tools/` | The supplied cordless drill and ratchet of the assembly app (unchanged copies) |
+| `data/installation/machining-zone.json` | Where the demonstration machine's cutting zone is (the source of the filtration particles) |
 | `js/sim/Filtration.js`, `js/sim/Cutaway.js`, `js/ui/filtration.js` | Filtration illustration (particles, air path from the CAD), X-ray / Section, presentation and controls |
 | `js/ui/hotspots.js`, `js/ui/tags.js` | aeroex.com hotspots and the expanded 3D view; labels pinned in 3D |
-| `tests/` | `smoke.cjs`, `v07.cjs`, `backend.cjs`, `media.cjs` |
+| `tests/` | `smoke.cjs`, `v07.cjs`, `v08.cjs`, `backend.cjs`, `media.cjs` |
+
+## Layout, fastening and filtration in operation (v0.8)
+
+**Layout.** The 3D view is the main element: header 50 px (64), mounting cards 54 px (114), filtration panel 208 px
+(280), mounting strip 68 px (160); one type scale (body 13 px). The "drag to rotate" hint is gone; the controls are
+unchanged. One layout state for the 3D view: picking a base (top cards, bottom strip or the bar over the view) or opening
+the installation expands it to the whole window with a short transition; "Exit 3D view" or Escape returns. The bar over
+the expanded view holds the mountings, the HEPA and carbon switches (the same store as the panels), the configuration ID,
+Installation and Exit. Changing the layout never resets the content: base, HEPA / carbon, installation stage and time,
+filtration step and camera stay.
+
+**A base picked: the unit at work.** The view shows the demonstration CNC lathe with the selected base and unit, the
+filtration running "in operation" (an overview step that holds while playing; Play / Pause as before; choosing a step
+starts the presentation). Particles start only in the machine's cutting zone — behind the door window of the
+demonstration model (`data/installation/machining-zone.json`; the model has no interior) — and go through the opening
+(and hose) into the unit. New: small metal fines (silver, glinting) caught mostly at Stage 1, and liquid caught on the
+Stage 1 and 2 elements draining back down through the inlet into the machine (amber, along the walls), as AEROEX writes
+("the smooth metal surfaces quickly drain fluid back to the machine").
+
+**Fastening with the drill.** Stages 3 and 4 of the installation now fasten their joint:
+
+| Base | Base fixing (stage 3) | Source |
+| --- | --- | --- |
+| Standard | 4 hex flange bolts 1/4-20 × 3/4 with sealing washers down through the tray plate's 4 holes (10 in square) and the roof; hex nuts inside | drawing M05SIK-0001-XE (the Standard kit's tray has that base plate) |
+| Pedestal | 8 bolts through the foot's 8 holes; sealing washers and hex nuts inside the machine | drawing M05SIK-0005-XG |
+| Offset Pedestal | as the Pedestal, in its foot's 8 holes | closest drawing (agreed) |
+| Side Mount | 9 bolts through the wall plate's 9 holes; sealing washers and hex nuts inside the machine | drawing M05SIK-0004-XF |
+| Floor / Machine Stand | the Standard tray to the stand top: 4 bolts with sealing washers, hex nuts under the stand top | closest drawing (agreed); stand to floor / machine: to be confirmed |
+
+Unit to tray (stage 4), all six bases: 8 hex flange bolts 1/4-20 × 3/4 (ERP CS-640) with bonded sealing washers
+(CS-1039), through the 8 flange slots into the unit's clip nuts. Hole centres and sheet stacks are measured in the kit
+CAD (`pipeline/base_fixings.py` → `data/hardware/holes.json`); bolt and washer are the unit CAD's own pair from the access
+door; the nut is 099MHN-0001 of the Floor Stand kit CAD. For each joint: the hardware appears in rows with its names and
+quantities, each bolt is placed and started by hand, then the supplied cordless drill (assembly app model, socket resized
+to the measured hex) comes in, lines up 40 mm out on the axis, engages, drives the bolt home (turns = run / pitch,
+1/4-20) and backs off to the next. The tool and its handle position are checked, not assumed: every candidate pose and
+every travel path is tested triangle by triangle against the machine, base and unit; where the bolt heads have no room
+(Pedestal and Offset Pedestal feet under their trays and gussets, parts of the Side Mount), the drill turns the nuts
+inside the machine while the head is held — the machine is shown transparent then (its model has no interior). The 2
+unit bolts on the wall side of the Side Mount have no room for the supplied drill or ratchet: they are turned by hand with
+an orange turning arrow and flagged. The panel shows each joint's hardware and tool, counts the bolts as they are driven
+and highlights the active rows; a label names the bolt being driven. Play / Pause / Replay / stage selection work on the
+same time line (and the video renderer samples it).
+
+**Materials up close.** The procedural surface normal was scaled by the meshes' de-quantisation factor, which turned
+into blotches at close range; it now uses the object axes without scale (even panels at 0.36 m). The HEPA filter (top
+filter, ex Fibre Bed) frame is light galvanised sheet instead of near-black.
 
 ## Rendering, hardware, filtration and website interactions (v0.7)
 
@@ -124,7 +181,7 @@ named with their quantity, then go side by side around the unit to their slots a
 unit's 8 clip nuts (ERP CS-694, CAD item 107). Each bolt line goes through its clip-nut hole along its slot axis; its
 flange sits on the outer face of the tray flange. The panel lists the hardware (clip nuts, bolts, and the base-to-machine
 fixing, still to be confirmed); rows light up with the animation, a row shows its item in 3D, a part picked in 3D marks
-its row. Other mountings show no hardware (`data/hardware/` has only the Standard Base).
+its row. (v0.8: replaced by the fastening of every base, below.)
 
 **Filtration view** (button over the 3D view). Particles — droplets, fine mist, smoke — follow the air path built from the
 unit CAD: inlet → Filter Stage 1 (Innovative Mechanical Element, n29) → Filter Stage 2 (Demister Element, n66) →
@@ -133,7 +190,7 @@ machine they start inside its enclosure and go through the installation opening 
 caught at each stage and stay where they were caught for a while. X-ray (translucent enclosure) or Section (front half
 cut away), particles on / off, speed, and a numbered step presentation (as in AEROEX's explainer videos) with the camera
 moving to each stage. It is an illustration: no airflow, efficiency or particle figure is computed or shown; the only
-percentages are AEROEX's own published sentences for Stage 1 and Stage 2, quoted with their source.
+percentages are AEROEX's own published sentences for Stage 1 and Stage 2 (shown without a source line since v0.8).
 
 **aeroex.com interactions** (inspected on the Mist-Fit page, 21 Dec 2026: a Verge3D model in an iframe with
 "Interact with 3D model" / "exit 3D model", six mounting buttons, a full-screen button, a lock hotspot that opens the

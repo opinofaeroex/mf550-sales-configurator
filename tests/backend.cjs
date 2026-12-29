@@ -268,8 +268,12 @@ const ready = (page) => page.waitForFunction(() => window.app && document.getEle
       check(capi.st.calls.some((c) => c.p === '/rest/v1/rpc/request_quote_from_share' && c.body.p_token.startsWith('valid_') && c.body.p_customer_name === 'Sam Ortiz'),
         'the customer can request a quote through the link (server function checks the link again); confirmation after the server reply');
       await p.click('#dlg-actions .btn'); await p.waitForFunction(() => !document.getElementById('dlg').open);
-      await p.click('#btn-install'); await p.waitForFunction(() => window.presentation.install.active, null, { timeout: 120000 });
-      check(await p.evaluate(() => window.presentation.install.state().mounting.id === 'side-mount' && !document.getElementById('inst-card').hidden), 'the installation view works on the customer page for the shared mounting');
+      await p.click('#btn-install');
+      const instOk = await p.waitForFunction(() => window.presentation.install.active && !document.getElementById('inst-card').hidden, null, { timeout: 120000 }).then(() => true, () => false);
+      const inst = await p.evaluate(() => ({ m: window.presentation.install.state().mounting.id, card: !document.getElementById('inst-card').hidden, exp: !!(window.presentation.expanded && window.presentation.expanded.active) }));
+      check(instOk && inst.m === 'side-mount' && inst.card && inst.exp, `the installation view works on the customer page for the shared mounting, in the full-window view${instOk && inst.m === 'side-mount' && inst.card && inst.exp ? '' : ' ' + JSON.stringify(inst)}`);
+      await p.click('#inst-exit'); await p.waitForFunction(() => !window.presentation.install.active);
+      if (await p.evaluate(() => window.presentation.expanded.active)) { await p.click('#vp-exit'); await p.waitForFunction(() => !window.presentation.expanded.active); await p.waitForTimeout(400); }
       await p.click('#btn-ar'); await p.waitForFunction(() => document.getElementById('dlg').open && document.getElementById('dlg-title').textContent === 'View in AR');
       const qr = await p.evaluate(() => ({ svg: !!document.querySelector('#dlg .qr svg'), key: document.getElementById('dlg-body').textContent.includes('MF550-SIDE-H99-C1') }));
       await p.click('#dlg-actions .btn-primary');

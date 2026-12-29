@@ -3,17 +3,23 @@ import { STAGES } from '../install/InstallationView.js';
 const $ = (id) => document.getElementById(id);
 const MACHINE = 'CNC lathe (demonstration model, TT1800SY class)';
 
-/** Stage texts: what the stage shows, from the installation data (nothing beyond it). */
+/** Stage texts: what the stage shows, from the installation and hardware data (nothing beyond them). */
 export function stageText(st) {
   const m = st.mounting, d = st.place, M = st.machine; if (!d || !M) return '';
   const surface = d.surface === 'roof' ? 'roof' : d.surface === 'floor' ? 'floor beside the machine' : 'right end wall';
+  const hd = st.hardware && st.hardware.data, ops = hd ? Object.fromEntries(hd.operations.map((o) => [o.id, o])) : {};
+  const items = (st.hardware && st.hardware.items) || [];
+  const qty = (id) => { const r = items.find((x) => x.id === id); return r ? r.qty : null; };
+  const base = ops.base && qty('base:bolt')
+    ? ` ${ops.base.title}: ${qty('base:bolt')} bolts 1/4-20${ops.base.washer === 'head' ? ' with sealing washers' : ', sealing washers'} and hex nuts ${ops.base.nut === 'machine' ? 'inside the machine' : 'under the stand top'} (${hd.drawing ? `drawing ${hd.drawing}` : 'as agreed with AEROEX'}).${(hd.flags || []).map((f) => ` ${f.title}: to be confirmed.`).join('')}`
+    : ' Its fixing to the machine is to be confirmed by AEROEX.';
   return [
-    `${MACHINE}. Published envelope ${M.published.lengthMm} × ${M.published.widthMm} × ${M.published.heightMm} mm (L × W × H). Nothing fitted yet.`,
-    `${d.why} Opening Ø ${d.opening.diameterMm} mm in the ${d.opening.surface}.`,
-    `${m.long} (kit ${m.kits.join(' + ')}) on the ${surface}${d.hose ? `; a Ø ${d.hoseDiameterMm} mm hose joins its collar to the opening` : ''}. Its fixing to the machine is not in the CAD: to be confirmed by AEROEX engineering.`,
-    st.hardware && st.hardware.data
-      ? 'The unit is lowered into the tray: its 8 clip-nut holes line up with the tray\u2019s 8 flange slots (from the CAD). Then the 8 serrated flange bolts 1/4-20 \u00d7 3/4 in go through the slots into the clip nuts.'
-      : 'The unit is lowered into the tray: its 8 clip-nut holes line up with the tray\u2019s 8 flange slots (from the CAD). The fastener for this mounting is to be confirmed by AEROEX.',
+    `${MACHINE}. Published envelope ${M.published.lengthMm} \u00d7 ${M.published.widthMm} \u00d7 ${M.published.heightMm} mm (L \u00d7 W \u00d7 H). Nothing fitted yet.`,
+    `${d.why} Opening \u00d8 ${d.opening.diameterMm} mm in the ${d.opening.surface}.`,
+    `${m.long} (kit ${m.kits.join(' + ')}) on the ${surface}${d.hose ? `; a \u00d8 ${d.hoseDiameterMm} mm hose joins its collar to the opening` : ''}.${base}`,
+    ops.unit && qty('unit:bolt')
+      ? 'The unit is lowered into the tray: its 8 clip-nut holes line up with the tray\u2019s 8 flange slots (from the CAD). The 8 bolts with sealing washers go through the slots into the clip nuts.'
+      : 'The unit is lowered into the tray: its 8 clip-nut holes line up with the tray\u2019s 8 flange slots (from the CAD).',
     `${m.long} installed${d.checks.ok ? ': no part of the base, the unit or the hose intersects the machine (checked in the CAD)' : ''}.`,
   ][st.stage];
 }
@@ -23,7 +29,7 @@ export const DEMO_NOTE = 'Demonstration machine and layout (agreed with AEROEX) 
  * The installation panel: View Installation toggle, stage card, and the stage bar — previous, the five stages (each
  * plays its own stage), next, Play / Pause / Resume, Replay stage, Refocus, Exploded, and a progress line.
  */
-export function installationPanel(view, store, toast, refit = () => {}) {
+export function installationPanel(view, store, toast, refit = () => {}, { onOpen = null, isOpen = null } = {}) {
   const btn = $('btn-install'), vp = $('viewport'), steps = $('inst-steps'), play = $('inst-play');
   steps.replaceChildren(...STAGES.map((s, i) => {
     const li = document.createElement('li'), b = document.createElement('button');
@@ -39,12 +45,18 @@ export function installationPanel(view, store, toast, refit = () => {}) {
   const hw = $('inst-hw'), hwList = $('inst-hw-list');
   let hwKey = '', selectedItem = null;
 
-  btn.addEventListener('click', async () => {
-    if (view.active) { view.exit(); return; }
-    btn.disabled = true; btn.textContent = 'Loading the machine…';
-    try { await view.enter(); } catch (e) { console.error('[installation]', e); toast('The installation view could not be loaded. Check the connection and try again.'); }
-    btn.disabled = false; render(view.state());
-  });
+  // the installation is "open" when it is on screen (the filtration view may use it underneath: then it is not)
+  const shown = () => (isOpen ? isOpen() : view.active);
+  const xb = $('x-install');
+  const toggle = async () => {
+    if (shown()) { view.exit(); return; }
+    btn.disabled = true; btn.textContent = 'Loading the machine\u2026'; if (xb) xb.disabled = true;
+    try { if (onOpen) await onOpen(); await view.enter(); } catch (e) { console.error('[installation]', e); toast('The installation view could not be loaded. Check the connection and try again.'); }
+    btn.disabled = false; if (xb) xb.disabled = false; render(view.state());
+  };
+  btn.addEventListener('click', toggle);
+  if (xb) xb.addEventListener('click', toggle);
+  const ex = $('inst-exit'); if (ex) ex.addEventListener('click', () => { if (view.active) view.exit(); });
   $('inst-prev').addEventListener('click', () => view.go(view.stage - 1));
   $('inst-next').addEventListener('click', () => view.go(view.stage + 1));
   $('inst-explode').addEventListener('change', (e) => view.setExploded(e.target.checked));
@@ -61,7 +73,9 @@ export function installationPanel(view, store, toast, refit = () => {}) {
   view.onChange(render);
 
   function render(st) {
-    btn.setAttribute('aria-pressed', String(st.active)); btn.textContent = st.active ? 'Back to Product View' : 'View Installation';
+    const on = shown();
+    btn.setAttribute('aria-pressed', String(on)); btn.textContent = on ? 'Back to Product View' : 'View Installation';
+    if (xb) { xb.setAttribute('aria-pressed', String(on)); xb.textContent = on ? 'Exit installation' : 'Installation'; }
     vp.classList.toggle('is-installing', st.active);
     $('inst-card').hidden = $('inst-bar').hidden = !st.active;
     $('btn-filter-view').hidden = st.active;
@@ -90,48 +104,75 @@ export function installationPanel(view, store, toast, refit = () => {}) {
   }
 
   function renderHardware(st) {
-    const H = st.hardware, show = st.stage >= 3;
+    const H = st.hardware, show = st.stage >= 2;
     hw.hidden = !show; if (!show) return;
-    const d = H && H.data, hs = H && H.state;
-    const key = d ? `${H.mounting}` : `none:${H && H.mounting}`;
+    const d = H && H.data, hs = H && H.state, items = (H && H.items) || [];
+    const key = d ? `${H.mounting}:${items.map((i) => i.id || i.name).join('|')}` : `none:${H && H.mounting}`;
     if (key !== hwKey) {
       hwKey = key;
       $('inst-hw-title').textContent = d ? d.title : `Hardware: ${st.mounting.long}`;
-      if (!d) {
+      if (!d || !items.length) {
         const li = document.createElement('li'); li.className = 'hw-row is-flag';
         li.innerHTML = '<span class="hw-name"></span><span class="hw-where"></span>';
-        li.querySelector('.hw-name').textContent = 'Fixing hardware for this mounting';
-        li.querySelector('.hw-where').textContent = 'Not yet supplied: to be confirmed by AEROEX. (Hardware is shown only where it is verified: the Standard Base.)';
+        li.querySelector('.hw-name').textContent = d ? 'Loading the hardware\u2026' : 'Fixing hardware for this mounting';
+        li.querySelector('.hw-where').textContent = d ? '' : 'Not yet supplied: to be confirmed by AEROEX.';
         hwList.replaceChildren(li);
       } else {
-        hwList.replaceChildren(...d.items.map((it) => {
-          const li = document.createElement('li'); li.className = `hw-row${it.qty ? '' : ' is-flag'}`; li.dataset.item = it.id;
-          const b = document.createElement(it.qty ? 'button' : 'div'); if (it.qty) { b.type = 'button'; b.title = `Show ${it.name} in 3D`; b.addEventListener('click', () => view.focusHardware(it.id)); }
+        hwList.replaceChildren(...items.map((it) => {
+          const li = document.createElement('li'); li.dataset.group = it.group;
+          if (it.kind === 'title') {
+            li.className = 'hw-group'; li.dataset.stage = String(it.stage);
+            const b = document.createElement('b'); b.textContent = it.name; li.append(b);
+            const sm = document.createElement('small'); sm.className = 'hw-source'; sm.textContent = it.source; sm.title = it.detail || it.source; li.append(sm);
+            return li;
+          }
+          if (it.kind === 'flag') {
+            li.className = 'hw-row is-flag';
+            li.innerHTML = '<span class="hw-name"></span><span class="hw-where"></span>';
+            li.querySelector('.hw-name').textContent = it.name; li.querySelector('.hw-where').textContent = it.where;
+            return li;
+          }
+          li.className = `hw-row hw-${it.role}${it.flagged ? ' is-flagged' : ''}`; li.dataset.item = it.id;
+          const b = document.createElement(it.role === 'tool' ? 'div' : 'button'); if (it.role !== 'tool') { b.type = 'button'; b.title = `Show ${it.name} in 3D`; b.addEventListener('click', () => view.focusHardware(it.id)); }
           b.className = 'hw-main';
           b.innerHTML = '<span class="hw-qty"></span><span class="hw-name"></span><span class="hw-state"></span><span class="hw-where"></span>';
-          b.querySelector('.hw-qty').textContent = it.qty ? `${it.qty} \u00d7` : '?';
+          b.querySelector('.hw-qty').textContent = it.qty ? `${it.qty} \u00d7` : it.role === 'tool' ? '' : '?';
           b.querySelector('.hw-name').textContent = it.name;
-          b.querySelector('.hw-where').textContent = `${it.where}${it.part ? ` \u00b7 ${it.part}` : ''}${it.status ? ` \u00b7 ${it.status}` : ''}`;
+          b.querySelector('.hw-where').textContent = it.where || '';
+          b.title = [it.name, it.where, it.part, it.note].filter(Boolean).join(' \u2014 ');
           li.append(b); return li;
         }));
       }
     }
-    if (!d) return;
+    if (!d || !items.length) return;
+    const cur = st.stage === 2 ? 'base' : st.stage === 3 ? 'unit' : null;
     for (const li of hwList.children) {
-      const id = li.dataset.item, state = li.querySelector('.hw-state');
-      const active = !!(hs && hs.active.includes(id));
+      const g = li.dataset.group, gStage = g === 'base' ? 2 : g === 'unit' ? 3 : null;
+      li.classList.toggle('is-current', g === cur);
+      li.classList.toggle('is-done', gStage !== null && st.stage > gStage);
+      li.classList.toggle('is-next', gStage !== null && st.stage < gStage);
+      if (!li.dataset.item) continue;
+      const id = li.dataset.item, role = id.split(':')[1], state = li.querySelector('.hw-state');
+      const live = g === cur && hs;
+      const active = !!(live && (hs.phase === 'reveal' ? role !== 'tool' : hs.active >= 0 && (role !== 'tool' || !!hs.tool)));
       li.classList.toggle('is-active', active); li.classList.toggle('is-selected', id === selectedItem);
-      if (id === 'flange-bolt') state.textContent = !hs || hs.phase === 'before' ? '' : hs.phase === 'intro' ? 'ready' : `${hs.installed} / ${hs.total} fastened`;
-      if (id === 'clip-nut') state.textContent = 'on the unit';
-      if (id === 'machine-fixing') state.textContent = 'to be confirmed';
+      let txt = '';
+      if (gStage !== null && st.stage > gStage) txt = role === 'tool' ? '' : 'fitted';
+      else if (live) {
+        if (role === 'bolt') txt = hs.phase === 'before' ? '' : hs.phase === 'reveal' ? 'ready' : hs.phase === 'place' ? 'placing' : `${hs.installed} / ${hs.total} fastened`;
+        else if (role === 'tool') txt = hs.active >= 0 ? `bolt ${hs.active + 1} of ${hs.total}` : hs.phase === 'done' ? 'done' : '';
+        else txt = hs.phase === 'done' ? 'fitted' : hs.phase === 'before' ? '' : 'ready';
+      }
+      state.textContent = txt;
     }
   }
 
-  /** The 3D selection changed: mark its hardware row (a bolt, or one of the unit's base clip nuts). */
+  /** The 3D selection changed: mark its hardware row (a bolt, washer or nut, or one of the unit's base clip nuts). */
   function markSelected(sel) {
-    const d = view.state().hardware.data;
-    const nutNodes = d ? (d.items.find((i) => i.id === 'clip-nut') || {}).nodes || [] : [];
-    selectedItem = !sel ? null : sel.key === 'hw:flange-bolt' ? 'flange-bolt' : nutNodes.some((n) => sel.key === `part:${n}`) ? 'clip-nut' : null;
+    const items = view.state().hardware.items || [];
+    const m = sel && /^hw:(base|unit):(bolt|washer|nut)$/.exec(sel.key);
+    const clip = ['n168', 'n169', 'n170', 'n171', 'n172', 'n173', 'n174', 'n175'];
+    selectedItem = !sel ? null : m ? `${m[1]}:${m[2]}` : clip.some((n) => sel.key === `part:${n}`) && items.some((i) => i.id === 'unit:nut') ? 'unit:nut' : null;
     for (const li of hwList.children) li.classList.toggle('is-selected', li.dataset.item === selectedItem);
   }
   return { render, markSelected };

@@ -11,7 +11,7 @@ const ICONS = {
  * A mounting selector bound to the store — used twice (the top cards and the bottom carousel). Both are views of the
  * SAME store value: selecting in one updates the other through the store, never directly.
  */
-export function mountingSelector(el, store, { variant }) {
+export function mountingSelector(el, store, { variant, onPick = null }) {
   const cls = variant === 'carousel' ? 'ccard' : 'mcard';
   el.replaceChildren(...MOUNTINGS.map((m, i) => {
     const b = document.createElement('button');
@@ -22,7 +22,7 @@ export function mountingSelector(el, store, { variant }) {
     const label = document.createElement('span'); label.textContent = variant === 'carousel' ? m.long : m.label;
     b.append(img, label);
     b.title = `${m.long} — AEROEX kit ${m.kits.join(' + ')}`;
-    b.addEventListener('click', () => store.set({ mounting: m.id }));
+    b.addEventListener('click', () => { store.set({ mounting: m.id }); if (onPick) onPick(m.id); });
     b.addEventListener('keydown', (e) => {                         // radiogroup keys: arrows move the selection
       const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (!d) return;
@@ -43,6 +43,19 @@ export function mountingSelector(el, store, { variant }) {
       }
     }
   });
+}
+
+/** A compact segmented control (expanded view bar) for one field of the store: the same store value as the panels. */
+export function segmentGroup(el, store, field) {
+  const options = field === 'hepa' ? HEPA : CARBON;
+  el.replaceChildren(...options.map((o) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'seg-btn'; b.dataset.value = String(o.id);
+    b.setAttribute('role', 'radio'); b.textContent = field === 'carbon' ? (o.id ? 'Yes' : 'No') : o.label;
+    b.title = field === 'carbon' ? `Carbon Filter Unit: ${o.id ? 'yes' : 'no'}` : `HEPA filter ${o.label} (${o.size})`;
+    b.addEventListener('click', () => store.set({ [field]: field === 'carbon' ? o.id === true : o.id }));
+    return b;
+  }));
+  store.subscribe((v) => { for (const b of el.children) b.setAttribute('aria-checked', String(b.dataset.value === String(v.selection[field]))); });
 }
 
 /** A radio group (HEPA 95 / 99, carbon yes / no) bound to one field of the store. */

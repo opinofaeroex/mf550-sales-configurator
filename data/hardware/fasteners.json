@@ -1,0 +1,33 @@
+{
+  "note": "Fasteners of the installation. Types and sides from the AEROEX installation drawings (M05SIK-0001-XE, M05SIK-0005-XG, M05SIK-0004-XF, sheet 2); models from the AEROEX CAD; ERP data from the assembly app's purchasing data.",
+  "items": {
+    "hex-bolt": {
+      "name": "Hex flange bolt 1/4-20 \u00d7 3/4",
+      "part": "ERP CS-640 \u00b7 1/4-20 \u00d7 3/4 serrated flange bolt, zinc",
+      "drawing": "Hex Bolt 1/4\"-20",
+      "model": { "unitNode": "n204" },
+      "underHeadM": 0.01905, "afMm": 9.44, "pitchM": 0.00127,
+      "lengthNote": "Length not given on the installation drawings: drawn with the 1/4-20 \u00d7 3/4 hex flange bolt of the unit CAD (agreed with AEROEX)."
+    },
+    "sealing-washer": {
+      "name": "Bonded sealing washer 1/4 \u00d7 5/8",
+      "part": "ERP CS-1039 \u00b7 bonded sealing washer 1/4 \u00d7 5/8",
+      "drawing": "1/4\" Sealing Washer",
+      "model": { "unitNode": "n208" },
+      "thicknessM": 0.00326
+    },
+    "hex-nut": {
+      "name": "Hex nut 1/4-20",
+      "part": "099MHN-0001 (Floor Stand kit CAD)",
+      "drawing": "Hex Nut 1/4\"-20",
+      "model": { "file": "assets/models/hardware/hex-nut-1-4-20.glb" },
+      "thicknessM": 0.00813
+    },
+    "clip-nut": {
+      "name": "Clip nut 1/4-20 (U-type)",
+      "part": "ERP CS-694 \u00b7 extruded panel nut 1/4-20",
+      "model": { "unitNodes": ["n168", "n169", "n170", "n171", "n172", "n173", "n174", "n175"] },
+      "where": "on the unit's base flange, fitted during unit assembly"
+    }
+  }
+}

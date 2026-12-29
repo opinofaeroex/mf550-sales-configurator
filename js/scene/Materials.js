@@ -15,10 +15,9 @@ import * as THREE from 'three';
  * Materials are cached per (class, colour), so the whole scene uses a few dozen materials.
  */
 const GLSL_NOISE = /* glsl */`
-uniform mat3 normalMatrix;
 uniform vec3 uSurfScale;
 uniform float uSurfAmp, uRoughVar, uAlbedoVar;
-varying vec3 vSurfPos;
+varying vec3 vSurfPos, vSAx, vSAy, vSAz;
 float sHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float sNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -33,6 +32,8 @@ export const CLASSES = Object.freeze({
   powder: { rough: 0.5, metal: 0.0, clearcoat: 0.2, ccRough: 0.5, scale: [400, 400, 400], amp: 0.012, roughVar: 0.06, albedoVar: 0.015 },
   'powder-dark': { rough: 0.55, metal: 0.05, clearcoat: 0.2, ccRough: 0.5, scale: [400, 400, 400], amp: 0.02, roughVar: 0.08, albedoVar: 0.03 },
   galv: { rough: 0.38, metal: 0.85, scale: [55, 55, 55], amp: 0.012, roughVar: 0.32, albedoVar: 0.16, tint: [0.86, 0.88, 0.9] },
+  // HEPA filter frame (the box around the pleated media): bright galvanised sheet that stays readable on the black stage
+  frame: { rough: 0.42, metal: 0.45, env: 2.6, scale: [55, 55, 55], amp: 0.008, roughVar: 0.22, albedoVar: 0.08, tint: [0.80, 0.82, 0.84] },
   stainless: { rough: 0.3, metal: 1.0, scale: [30, 900, 900], amp: 0.02, roughVar: 0.1, albedoVar: 0.04, tint: [0.78, 0.79, 0.8] },
   alu: { rough: 0.33, metal: 1.0, scale: [24, 900, 900], amp: 0.02, roughVar: 0.12, albedoVar: 0.05, tint: [0.88, 0.89, 0.9] },
   zinc: { rough: 0.26, metal: 1.0, scale: [400, 400, 400], amp: 0.01, roughVar: 0.15, albedoVar: 0.05, tint: [0.82, 0.84, 0.88] },
@@ -66,8 +67,8 @@ export class StudioMaterial extends THREE.MeshPhysicalMaterial {
       shader.uniforms.uSurfScale = { value: s.scale }; shader.uniforms.uSurfAmp = { value: s.amp };
       shader.uniforms.uRoughVar = { value: s.roughVar }; shader.uniforms.uAlbedoVar = { value: s.albedoVar };
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vSurfPos;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSurfPos, vSAx, vSAy, vSAz;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));\nvSAx = normalize(mat3(modelViewMatrix) * vec3(1.0, 0.0, 0.0)); vSAy = normalize(mat3(modelViewMatrix) * vec3(0.0, 1.0, 0.0)); vSAz = normalize(mat3(modelViewMatrix) * vec3(0.0, 0.0, 1.0));');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\n${GLSL_NOISE}`)
         .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 sp = vSurfPos * uSurfScale; float sAA = clamp(1.0 - 2.2 * length(fwidth(sp)), 0.0, 1.0); float sn = mix(0.5, sField(sp), sAA);\ndiffuseColor.rgb *= 1.0 + uAlbedoVar * (sn - 0.5);')
@@ -76,7 +77,7 @@ export class StudioMaterial extends THREE.MeshPhysicalMaterial {
         if (uSurfAmp > 0.0 && sAA > 0.0) {
           float e = 0.35;
           vec3 g = vec3(sField(sp + vec3(e, 0.0, 0.0)) - sn, sField(sp + vec3(0.0, e, 0.0)) - sn, sField(sp + vec3(0.0, 0.0, e)) - sn) / e;
-          vec3 gv = normalMatrix * g;
+          vec3 gv = g.x * vSAx + g.y * vSAy + g.z * vSAz;          // object axes in view space, without the mesh scale
           normal = normalize(normal - sAA * uSurfAmp * (gv - dot(gv, normal) * normal));
         }`);
     };
@@ -145,7 +146,7 @@ export class MaterialSystem {
       return 'keep';
     }
     if (kind === 'hepa' || kind === 'carbon') {
-      return { housing: 'galv', rails: 'galv', gasket: 'rubber', rivets: 'alu', element: kind === 'carbon' ? 'carbon-media' : 'media' }[n] || 'keep';
+      return { housing: kind === 'carbon' ? 'galv' : 'frame', rails: 'galv', gasket: 'rubber', rivets: 'alu', element: kind === 'carbon' ? 'carbon-media' : 'media' }[n] || 'keep';
     }
     if (kind === 'base') {
       // sheet-metal parts are the kit's powder-coat finish (agreed grey); the rest keep their STEP colours as zinc / steel

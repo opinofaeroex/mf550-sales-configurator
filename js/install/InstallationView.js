@@ -15,8 +15,9 @@ import { HardwareAnimation, HW } from './Hardware.js';
  * moment. The live view advances `t` with the clock (play / pause / resume / replay); the installation videos sample the
  * same function frame by frame, so the videos show exactly the animation of the app.
  *
- * Hardware (Hardware.js): for a mounting with verified hardware (the Standard Base), stage 4 continues after the unit
- * has landed — the bolts are introduced and driven into the clip nuts — and is longer; `durOf(stage)` gives the length.
+ * Hardware (Hardware.js, Fastening.js): stage 3 continues after the base has landed — its fixing bolts are shown,
+ * placed and driven with the drill (or the ratchet where the drill does not fit) — and stage 4 after the unit has
+ * landed — the 8 unit bolts the same way; those stages are longer, `durOf(stage)` gives the length.
  */
 export const STAGES = Object.freeze([
   { id: 'machine', title: 'Machine as supplied', dur: 4.5 },
@@ -68,14 +69,15 @@ export class InstallationView {
       machine: this.data && this.data.machine, note: this.data && this.data.note,
       playing: this.playing, sequence: this.sequence, autoCamera: this.autoCamera, exploded: this.exploded,
       finished: this.t >= this.durOf(this.stage), progress: (before + this.t) / this.total(), durations: STAGES.map((_, i) => this.durOf(i)),
-      hardware: { mounting: m.id, data: hwd, state: this.hwState },
+      hardware: { mounting: m.id, data: hwd, state: this.hwState, items: hwd ? this.hw.items() : [] },
     };
   }
 
-  /** Length of a stage for the mounting on screen (stage 4 includes the hardware when the mounting has it). */
+  /** Length of a stage for the mounting on screen (stages 3 and 4 include the fastening of their joint). */
   durOf(i) {
     const m = this.store.view.selection.mounting, hwd = this.hwData && this.hwData.mounting === m ? this.hwData : null;
-    return i === 3 && hwd ? Math.max(STAGES[3].dur, HW.start + this.hw.duration(hwd)) : STAGES[i].dur;
+    const f = hwd && (i === 2 || i === 3) ? this.hw.durationOf(i) : 0;
+    return f ? Math.max(STAGES[i].dur, this.hw.start(i) + f) : STAGES[i].dur;
   }
 
   total() { let t = 0; for (let i = 0; i < STAGES.length; i++) t += this.durOf(i); return t; }
@@ -87,19 +89,25 @@ export class InstallationView {
     if (!d) { this.hw.dispose(); return; }
     const a = ASSETS[mountingOf(m).asset];
     if (!this.manifests.has(m)) this.manifests.set(m, fetch(this.resolveUrl(a.manifest)).then((r) => (r.ok ? r.json() : null)).catch(() => null));
-    const man = await this.manifests.get(m);
-    if (m !== this.store.view.selection.mounting) return;
-    this.hw.build(m, d, man, { base0: this.base0, unit0: this.unit0 }, ASSETS.mf550.frame.fixings);
+    const [man] = await Promise.all([this.manifests.get(m), this.hw.prepareKit().catch((e) => { console.error('[hardware]', e); return null; })]);
+    if (m !== this.store.view.selection.mounting || !this.active) return;
+    if (this.hw.built && this.hw.built.mounting === m && this.hw.built.base === this.product.slots.base.object) return;
+    // tool access and paths are checked in the installed pose: put the scene there first (no hardware yet)
+    this.hw.dispose();
+    this.poseAt(STAGES.length - 1, 1e9); this.machine.updateMatrixWorld(true);
+    this.hw.build(m, d, man, { base0: this.base0, unit0: this.unit0 }, ASSETS.mf550.frame.fixings, { machine: this.machine });
   }
 
   async load() {
     if (!this.loading) {
       const a = ASSETS.cnc;
       // the hardware data (and its base manifest) load with the machine, so entering the view never waits for them
-      this.hw.load('standard');
-      if (!this.manifests.has('standard')) this.manifests.set('standard', fetch(this.resolveUrl(ASSETS[mountingOf('standard').asset].manifest)).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+      const m0 = this.store.view.selection.mounting;
+      this.hw.load(m0);
+      if (!this.manifests.has(m0)) this.manifests.set(m0, fetch(this.resolveUrl(ASSETS[mountingOf(m0).asset].manifest)).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+      this.product.ready.then(() => this.hw.prepareKit()).catch(() => {});
       this.loading = Promise.all([
-        this.library.instance('cnc'), this.hw.load('standard'), this.manifests.get('standard'),
+        this.library.instance('cnc'), this.hw.load(m0), this.manifests.get(m0),
         fetch(this.resolveUrl(a.data)).then((r) => { if (!r.ok) throw new Error(`installation data: HTTP ${r.status}`); return r.json(); }),
       ]).then(([machine, , , data]) => {
         this.machine = machine; machine.name = 'installation:machine'; this.data = data;
@@ -150,7 +158,7 @@ export class InstallationView {
   }
 
   exit() {
-    this.pause(false);
+    this.pause(false); this.setMachineXray(0);
     this.active = false; this.product.installMode = false; this.product.onLayout = null;
     this.machine.removeFromParent(); this.ring.removeFromParent(); this.hw.dispose(); this.hwState = null;
     if (this.tags) this.tags.clear('hw:');
@@ -222,16 +230,32 @@ export class InstallationView {
     const o = this.offsets(), mv = (s) => (stage > s ? 1 : stage < s ? 0 : ease(clamp01((t - MOVE[0]) / (MOVE[1] - MOVE[0]))));
     b.visible = stage >= 2; b.position.copy(this.base0).add(o.base.to.clone().lerp(o.base.from, 1 - mv(2)));
     if (u) { u.visible = stage >= 3; u.position.copy(this.unit0).add(o.unit.to.clone().lerp(o.unit.from, 1 - mv(3))); }
-    // hardware: introduced and fastened in stage 4, seated from then on
-    if (this.hw.built) {
-      if (stage < 3) { this.hw.hide(); this.hwState = null; } else this.hwState = this.hw.poseAt(stage === 3 ? t : 1e9);
-    }
+    // hardware: the base's fixings in stage 3, the unit's in stage 4, seated from then on
+    if (this.hw.built) this.hwState = this.hw.poseAt(stage, t);
+    this.setMachineXray(this.hw.built && this.hwState && stage === 2 ? this.hwState.xray || 0 : 0);
     if (this.tags) {                                                   // hardware names pinned to the parts
-      const want = this.hw.built && stage === 3 ? this.hw.tagsAt(this.hwState) : [];
+      const want = this.hw.built && (stage === 2 || stage === 3) ? this.hw.tagsAt(stage, this.hwState) : [];
       for (const id of [...this.tags.items.keys()]) if (id.startsWith('hw:') && !want.some((w) => w.id === id)) this.tags.remove(id);
       for (const w of want) this.tags.set(w.id, { ...w, cls: 'tag-hw' });
     }
     this.product.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * The demonstration machine's panels are solid blocks (no inside): while a tool works on a nut inside the machine,
+   * they are shown transparent (k 0 … 1). Own material copies; the originals come back at k = 0.
+   */
+  setMachineXray(k) {
+    if (!this.machine || Math.abs((this.xrayK || 0) - k) < 1e-3) return;
+    this.xrayK = k; if (!this.xrayMats) this.xrayMats = new Map();
+    this.machine.traverse((m) => {
+      if (!m.isMesh || m.userData.selOverlay) return;
+      if (k <= 0) { const o = this.xrayMats.get(m); if (o) { m.material = o.orig; } return; }
+      let e = this.xrayMats.get(m);
+      if (!e) { e = { orig: m.material, x: m.material.clone() }; e.x.transparent = true; e.x.depthWrite = false; this.xrayMats.set(m, e); }
+      if (m.material !== e.x) { if (m.material !== e.orig) e.orig = m.material; m.material = e.x; }
+      e.x.opacity = (e.orig.transparent ? e.orig.opacity : 1) * (1 - 0.8 * k);
+    });
   }
 
   /** Base / unit start and end offsets: from above (roof, floor) or from the wall side; exploded view on top. */
@@ -268,14 +292,29 @@ export class InstallationView {
       : where.startsWith('left') || where === 'floor' ? new THREE.Vector3(-0.8, 0.35, 0.85) : new THREE.Vector3(0.9, 0.3, 0.7)).normalize();
     const dist = (stage === 1 ? 2.0 : stage === 2 ? 2.6 : 3.3) * (this.exploded && stage > 1 ? 1.2 : 1);
     const pose = { position: target.clone().addScaledVector(dir, dist), target };
-    if (stage === 3 && this.hw.built) {                                // the hardware: close to the tray, side by side
-      const hp = this.hw.cameraPose(t, seat.clone().add(this.offsets().base.to));
+    if ((stage === 2 || stage === 3) && this.hw.built && !this.exploded) {   // the fastening: each bolt close up
+      const hp = this.hw.cameraPose(stage, t, { clamp: (p) => this.clampCamera(p) });
       if (hp) {
-        const w = smooth(clamp01((t - (HW.start - 0.4)) / 0.8));
+        const w = smooth(clamp01((t - (this.hw.start(stage) - 0.4)) / 0.8));
         return { position: pose.position.clone().lerp(hp.position, w), target: pose.target.clone().lerp(hp.target, w) };
       }
     }
     return pose;
+  }
+
+  /** Keep a camera position out of the machine: above its roof, or outside the wall the base hangs on. */
+  clampCamera(p) {
+    const d = this.state().place; if (!d || !this.machine) return p;
+    if (!this.machineBox) {
+      const enc = this.machine.getObjectByName('Main_Enclosure'); this.machineBox = new THREE.Box3().setFromObject(enc || this.machine);
+    }
+    const B = this.machineBox, q = p.clone(), m = 0.12;
+    if (d.surface === 'floor') q.y = Math.max(q.y, 0.15);
+    if (q.x > B.min.x - m && q.x < B.max.x + m && q.z > B.min.z - m && q.z < B.max.z + m && q.y < B.max.y + m) {
+      if (d.surface.startsWith('wall')) q.x = d.surface === 'wall+x' ? Math.max(q.x, B.max.x + m) : Math.min(q.x, B.min.x - m);
+      else q.y = Math.max(q.y, B.max.y + m);
+    }
+    return q;
   }
 
   /** Camera at (stage, t): from `from` (the previous view) to the stage's view in CAM_T seconds, then the stage's view. */

@@ -15,8 +15,8 @@ import * as THREE from 'three';
 const DOOR = ['n157'], DOOR_HW = ['n204', 'n205', 'n206', 'n207', 'n208', 'n209', 'n210', 'n211'];
 const CLAMP = ['n165', 'n102', 'n103', 'n98', 'n100', 'n99', 'n101'];
 const TEXT = {
-  stage1: { title: 'Filter Stage 1 \u00b7 Innovative Mechanical Element', text: 'The Innovative Mechanical Element separates up to 90% of the oil mist and swarf. The smooth metal surfaces quickly drain fluid back to the machine.', cite: 'aeroex.com' },
-  stage2: { title: 'Filter Stage 2 \u00b7 Demister Element', text: 'The Demister Element supports the 1st stage to ensure up to 95% of the mist and swarf is removed with washable filters.', cite: 'aeroex.com' },
+  stage1: { title: 'Filter Stage 1 \u00b7 Innovative Mechanical Element', text: 'The Innovative Mechanical Element separates up to 90% of the oil mist and swarf. The smooth metal surfaces quickly drain fluid back to the machine.' },
+  stage2: { title: 'Filter Stage 2 \u00b7 Demister Element', text: 'The Demister Element supports the 1st stage to ensure up to 95% of the mist and swarf is removed with washable filters.' },
 };
 const ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -34,7 +34,7 @@ export class Hotspots {
       layer.append(b); this.buttons[id] = b;
     }
     this.panel = document.createElement('div'); this.panel.className = 'hs-panel'; this.panel.hidden = true;
-    this.panel.innerHTML = '<i class="hs-line"></i><div class="hs-box"><b></b><p></p><small></small></div>';
+    this.panel.innerHTML = '<i class="hs-line"></i><div class="hs-box"><b></b><p></p></div>';
     layer.append(this.panel);
     viewer.afterRender.add(() => this.update());
     store.subscribe(() => { this.reset(); });
@@ -153,10 +153,9 @@ export class Hotspots {
     this.panel.hidden = !f; if (!f || !A[f]) return;
     const t = f === 'hepa' ? this.hepaText() : TEXT[f];
     this.panel.querySelector('b').textContent = t.title; this.panel.querySelector('p').textContent = t.text;
-    this.panel.querySelector('small').textContent = t.cite ? `Source: ${t.cite}` : '';
     const v = A[f].clone().project(cam), x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
     const box = this.panel.querySelector('.hs-box'), bw = box.offsetWidth || 300, bh = box.offsetHeight || 90;
-    const top = this.layer.closest('.viewport').classList.contains('is-expanded') ? 170 : 10;
+    const top = this.layer.closest('.viewport').classList.contains('is-expanded') ? 84 : 10;
     const bx = Math.max(10, Math.min(w - bw - 10, x - bw - 120 > 10 ? x - bw - 120 : x + 120)), by = Math.max(top, Math.min(h - bh - 10, y - bh / 2));
     box.style.transform = `translate(${bx}px, ${by}px)`;
     const ex = bx + (bx < x ? bw : 0), ey = by + bh / 2, len = Math.hypot(ex - x, ey - y), ang = Math.atan2(ey - y, ex - x);
@@ -165,26 +164,41 @@ export class Hotspots {
 }
 
 /**
- * Expanded 3D view, as on aeroex.com ("Interact with 3D model" / "exit 3D model"): the 3D view fills the window on a
- * black background with the six mounting buttons over it; a full-screen button uses the browser's full screen.
+ * Layout state of the 3D view: normal (in the configurator grid) or expanded (the view fills the window, black, with
+ * the configuration bar over it — mountings, HEPA, carbon, configuration ID, exit). One mechanism for the whole app:
+ * "Explore in 3D", picking a mounting base and opening the installation all expand it; "Exit 3D view" or Escape go
+ * back. The content of the view (product, installation, filtration), its stage, time and camera are not touched: only
+ * the layout changes, with a short transition from the old frame to the new one (FLIP).
  */
 export function expandedView({ viewer, mounts = true, onChange = () => {} }) {
-  const $ = (id) => document.getElementById(id), vp = $('viewport');
-  const set = (on) => {
+  const $ = (id) => document.getElementById(id), vp = $('viewport'), bar = $('xbar');
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const set = (on, { animate = true } = {}) => {
+    if (vp.classList.contains('is-expanded') === on) return;
+    const r0 = vp.getBoundingClientRect();
     vp.classList.toggle('is-expanded', on); document.body.classList.toggle('has-expanded', on);
-    $('btn-expand').setAttribute('aria-pressed', String(on)); $('vp-exit').hidden = !on; $('vp-mounts').hidden = !on || !mounts;
+    $('btn-expand').setAttribute('aria-pressed', String(on)); bar.hidden = !on;
+    const vm = $('vp-mounts'); if (vm) vm.hidden = !on || !mounts;
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     viewer.resize(); viewer.requestRender(); onChange(on);
+    if (animate && !reduce && r0.width > 0) {
+      const r1 = vp.getBoundingClientRect();
+      vp.style.transformOrigin = '0 0'; vp.style.transition = 'none';
+      vp.style.transform = `translate(${r0.left - r1.left}px, ${r0.top - r1.top}px) scale(${r0.width / r1.width}, ${r0.height / r1.height})`;
+      void vp.offsetWidth;                                            // the old frame is painted, then eased to the new one
+      vp.style.transition = 'transform 280ms cubic-bezier(.2,.7,.2,1)'; vp.style.transform = '';
+      setTimeout(() => { vp.style.transition = ''; vp.style.transformOrigin = ''; }, 320);
+    }
   };
   $('btn-expand').addEventListener('click', () => set(!vp.classList.contains('is-expanded')));
   $('vp-exit').addEventListener('click', () => set(false));
   $('btn-fullscreen').addEventListener('click', async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
-      else { if (!vp.classList.contains('is-expanded')) set(true); await vp.requestFullscreen(); }
+      else { if (!vp.classList.contains('is-expanded')) set(true, { animate: false }); await vp.requestFullscreen(); }
     } catch { /* not allowed here: the expanded view stays */ }
   });
   document.addEventListener('fullscreenchange', () => { $('btn-fullscreen').setAttribute('aria-pressed', String(!!document.fullscreenElement)); viewer.resize(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vp.classList.contains('is-expanded') && !document.fullscreenElement) set(false); });
-  return { set, get active() { return vp.classList.contains('is-expanded'); } };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vp.classList.contains('is-expanded') && !document.fullscreenElement && !document.querySelector('dialog[open]')) set(false); });
+  return { set, expand: () => set(true), collapse: () => set(false), get active() { return vp.classList.contains('is-expanded'); } };
 }

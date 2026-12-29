@@ -12,25 +12,29 @@ import { ASSETS, HEPA, mountingOf, pendingReason } from '../config/catalog.js';
  *   'machine' — the full process on the demonstration CNC lathe (installation view, installed state): mist and smoke
  *               start in the machine enclosure and are drawn out through the opening into the unit.
  *
- * Texts: stage names from the unit CAD and the assembly instructions; the Stage 1 and Stage 2 sentences are quoted
- * from AEROEX's product page (aeroex.com, Mist-Fit). No airflow, efficiency or particle figure is computed or shown.
+ * Texts: stage names from the unit CAD and the assembly instructions; the Stage 1 and Stage 2 sentences are AEROEX's
+ * own product-page text. No airflow, efficiency or particle figure is computed or shown.
+ *
+ * 'machine' mode opened from a mounting pick starts "in operation" (overview step): the particles run, the camera
+ * shows the machine and the unit, and the step presentation starts when a step is chosen.
  */
 const STEP_T = 7.0;                                                // seconds per presentation step while playing
 export const DISCLAIMER = 'Illustration of the filtration principle \u2014 not an airflow or efficiency simulation.';
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const smooth = (u) => u * u * (3 - 2 * u);
 
-export function stepsFor(view, machine) {
+export function stepsFor(view, machine, { overview = false } = {}) {
   const h = HEPA.find((x) => x.id === view.selection.hepa), m = mountingOf(view.selection.mounting);
   const steps = [];
+  if (machine && overview) steps.push({ id: 'overview', short: 'In operation', title: 'Mist-Fit 550 in operation', sub: `${m.long} \u00b7 HEPA ${h.label} \u00b7 demonstration CNC lathe`, text: 'The machine is cutting: coolant mist, oil droplets, smoke and fine metal particles from the cut are drawn into the Mist-Fit 550 and caught stage by stage; clean air leaves at the top. Choose a step to follow the air through the unit.' });
   if (machine) {
-    steps.push({ id: 'source', short: 'Source', title: 'Mist and smoke source', sub: 'Machining zone (demonstration machine)', text: 'While the machine cuts, coolant mist, oil droplets and smoke fill its enclosure.' });
+    steps.push({ id: 'source', short: 'Source', title: 'Mist, smoke and metal fines', sub: 'Cutting zone (demonstration machine)', text: 'While the tool removes material, coolant mist, oil droplets, smoke and small metal particles fill the machining area of the enclosure.' });
     steps.push({ id: 'inlet', short: 'Inlet', title: 'Into the collector', sub: `${m.long} \u00b7 unit inlet`, text: `The Mist-Fit 550 draws the air out through the opening${m.id === 'floor-stand' || m.id === 'machine-stand' ? ' and the hose' : ''} and the ${m.long.toLowerCase()} into its inlet at the bottom of the unit.` });
   } else {
     steps.push({ id: 'inlet', short: 'Inlet', title: 'Inlet', sub: `${m.long} \u00b7 unit inlet`, text: 'The contaminated air from the machine enters the Mist-Fit 550 at the bottom of the unit, through the mounting base.' });
   }
-  steps.push({ id: 'stage1', short: 'Stage 1', title: 'Filter Stage 1', sub: 'Innovative Mechanical Element', text: 'The Innovative Mechanical Element separates up to 90% of the oil mist and swarf. The smooth metal surfaces quickly drain fluid back to the machine.', cite: 'AEROEX product page (aeroex.com, Mist-Fit)' });
-  steps.push({ id: 'stage2', short: 'Stage 2', title: 'Filter Stage 2', sub: 'Demister Element', text: 'The Demister Element supports the 1st stage to ensure up to 95% of the mist and swarf is removed with washable filters.', cite: 'AEROEX product page (aeroex.com, Mist-Fit)' });
+  steps.push({ id: 'stage1', short: 'Stage 1', title: 'Filter Stage 1', sub: 'Innovative Mechanical Element', text: 'The Innovative Mechanical Element separates up to 90% of the oil mist and swarf. The smooth metal surfaces quickly drain fluid back to the machine.' });
+  steps.push({ id: 'stage2', short: 'Stage 2', title: 'Filter Stage 2', sub: 'Demister Element', text: 'The Demister Element supports the 1st stage to ensure up to 95% of the mist and swarf is removed with washable filters.' });
   steps.push({ id: 'impeller', short: 'Impeller', title: 'Motorized Impeller', sub: 'Draws the air through the unit', text: 'The impeller draws the air in below it and up through the unit, to the final filter stage.', cite: 'Mist-Fit 550 assembly instructions (step 34)' });
   steps.push({ id: 'hepa', short: 'HEPA', title: `HEPA Filter ${h.label}`, sub: `Selected option \u00b7 ${h.size}`, text: `The HEPA filter of this configuration (${h.label}, ${h.size}) captures the remaining fine particles and smoke.` });
   steps.push({ id: 'outlet', short: 'Outlet', title: 'Clean Air Outlet', sub: 'Top of the unit', text: 'The filtered air leaves through the top of the unit.' });
@@ -38,8 +42,8 @@ export function stepsFor(view, machine) {
 }
 
 export class FiltrationView {
-  constructor({ viewer, product, install, store, tags }) {
-    Object.assign(this, { viewer, product, install, store, tags });
+  constructor({ viewer, product, install, store, tags, resolveUrl = (p) => p }) {
+    Object.assign(this, { viewer, product, install, store, tags, resolveUrl });
     setUnitSeat([...ASSETS.mf550.frame.seat]);
     this.sim = new Filtration({ viewer, product });
     this.cut = new Cutaway({ viewer, product });
@@ -66,11 +70,14 @@ export class FiltrationView {
   }
 
   /** Open the filtration view ('unit' or 'machine'). */
-  async open(mode = 'unit') {
+  async open(mode = 'unit', { overview = false } = {}) {
     if (this.active && this.mode === mode) return;
     if (this.active) this.teardown({ keepInstall: mode === 'machine' });
-    this.mode = mode;
+    this.mode = mode; this.overview = overview && mode === 'machine';
     await this.product.ready;
+    if (mode === 'machine' && !this.sim.zone) {
+      this.sim.zone = await fetch(this.resolveUrl('data/installation/machining-zone.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    }
     if (mode === 'machine') {
       this.enteredInstall = this.enteredInstall || !this.install.active;
       if (!this.install.active) await this.install.enter();
@@ -81,7 +88,7 @@ export class FiltrationView {
       if (this.enteredInstall) { this.install.exit(); this.enteredInstall = false; }
     }
     this.active = true; this.step = 0; this.t = 0; this.autoCamera = true;
-    this.steps = stepsFor(this.store.view, mode === 'machine');
+    this.steps = stepsFor(this.store.view, mode === 'machine', { overview: this.overview });
     this.viewer.setLightingMode('internal');
     this.cut.set(this.view, { machine: mode === 'machine' ? this.install.machine : null });
     this.sim.setVisible(this.particles);
@@ -97,7 +104,7 @@ export class FiltrationView {
     if (!this.active) return;
     await this.product.ready; if (this.install.active) await this.install.product.ready;
     const step = this.steps[this.step] && this.steps[this.step].id;
-    this.steps = stepsFor(this.store.view, this.mode === 'machine');
+    this.steps = stepsFor(this.store.view, this.mode === 'machine', { overview: this.overview });
     this.step = Math.max(0, this.steps.findIndex((s) => s.id === step));
     this.cut.set(this.view, { machine: this.mode === 'machine' ? this.install.machine : null });
     this.sim.refresh({ hepa: this.store.view.selection.hepa, machinePlace: this.mode === 'machine' ? this.install.state().place : null });
@@ -129,7 +136,7 @@ export class FiltrationView {
 
   next() { this.goto(this.step + 1); }
   prev() { this.goto(this.step - 1); }
-  replay() { this.sim.refresh({}); this.goto(0, { play: true }); }
+  replay() { this.sim.refresh({}); this.goto(this.overview ? 1 : 0, { play: true }); }
 
   /** Back to the start: particles cleared, first step, paused. */
   reset() { this.pause(); this.sim.refresh({}); this.goto(0, { play: false }); }
@@ -153,6 +160,7 @@ export class FiltrationView {
   advance(dt) {
     this.sim.frame(dt);
     this.t += dt * this.speed;
+    if (this.steps[this.step] && this.steps[this.step].id === 'overview') this.t = Math.min(this.t, STEP_T * 0.999);   // in operation: holds
     if (this.t >= STEP_T) {
       if (this.step < this.steps.length - 1) { this.step++; this.t = 0; this.focus(true); this.emit(); } else this.t = STEP_T;
     }
@@ -175,6 +183,15 @@ export class FiltrationView {
     const u = this.product.slots.product.object, q = u.getWorldQuaternion(new THREE.Quaternion());
     const front = new THREE.Vector3(1, 0, 0).applyQuaternion(q), side = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
     const dirFor = (f, s, up) => front.clone().multiplyScalar(f).addScaledVector(side, s).add(new THREE.Vector3(0, up, 0)).normalize();
+    if (id === 'overview') {                                         // the machine and the unit together, from the front-right
+      const box = new THREE.Box3(); for (const p of [A.source, A.inlet, A.outlet]) if (p) box.expandByPoint(p);
+      box.expandByObject(this.product.slots.product.object); box.expandByScalar(0.25);
+      const target = box.getCenter(new THREE.Vector3()), dir = new THREE.Vector3(0.5, 0.42, 0.85).normalize();
+      const dist = this.viewer.fitDistance(box, target, dir, 0.95);
+      const left = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+      const t2 = target.clone().addScaledVector(left, 0.06 * dist);
+      return { position: t2.clone().addScaledVector(dir, dist), target: t2 };
+    }
     const P = {
       source: () => ({ target: A.source, dir: dirFor(0.8, 0.55, 0.5), dist: 2.4 }),
       inlet: () => ({ target: this.mode === 'machine' && A.source ? A.inlet.clone().lerp(new THREE.Vector3(...this.install.state().place.opening.centre), 0.5) : A.inlet, dir: dirFor(0.8, 0.6, 0.35), dist: this.mode === 'machine' ? 1.9 : 1.3 }),
@@ -238,7 +255,7 @@ export class FiltrationView {
       ['hepa', `HEPA Filter ${h.label}`, h.size, 80, -40],
       ['outlet', 'Clean Air Outlet', '', 60, -60],
     ];
-    if (this.mode === 'machine') T.unshift(['source', 'Mist and smoke source', 'machining zone (demonstration machine)', 70, -50]);
+    if (this.mode === 'machine') T.unshift(['source', 'Cutting zone', 'mist, smoke and metal fines (demonstration machine)', 70, -50]);
     T.push(['inlet', 'Inlet', '', -80, 45]);
     void sideOf;
     for (const [id, title, sub, dx, dy] of T) this.tags.set(`flt:${id}`, { at: at(id), title, sub, dx, dy, cls: 'tag-flt' });

@@ -36,6 +36,7 @@ async function openPage(context, hash = '') {
   try {
     const ctx = await browser.newContext({ viewport: { width: 1920, height: 1000 } });
     const { page, errors } = await openPage(ctx, '#/configure/MF550-STD-H95-C0');
+    await page.evaluate(() => { app.stage.auto = false; });     // v0.7 behaviours (a base pick's large view: tests/v08.cjs)
 
     // ------------------------------------------------------------------------------------------------------------
     console.log('\n[R] rendering: materials, studio lighting, black background, small icon');
@@ -73,80 +74,8 @@ async function openPage(context, hash = '') {
       `small AEROEX icon (browser tab): its tile is the page background blue #12305a (sampled from the design: the background glow in app.css), the A stays white; the header logo is unchanged`);
 
     // ------------------------------------------------------------------------------------------------------------
-    console.log('\n[H] Standard Base hardware');
-    await page.click('#btn-install');
-    await page.waitForFunction(() => app.install.active && app.install.hw.built && !document.getElementById('btn-install').disabled, null, { timeout: 120000 });
-    const H = await page.evaluate(async () => {
-      const a = app, I = a.install, T = a.THREE, B = I.hw.built, man = await fetch('data/bases/standard.json').then((r) => r.json());
-      const half = man.seat.insideHalfWidth + 0.0015;
-      const geo = B.bolts[0].mesh.geometry; geo.computeBoundingBox(); const gb = geo.boundingBox;
-      // seated poses (stage 5): axis through the clip-nut hole, flange face on the tray flange's outer face
-      I.stage = 4; I.t = I.durOf(4); I.apply({ camera: false });
-      const seated = B.bolts.map((x) => {
-        x.g.updateMatrixWorld(true);
-        const p = x.g.position, axis = new T.Vector3(0, 0, 1).applyQuaternion(x.g.quaternion);
-        const toHole = x.hole.clone().sub(p), off = toHole.clone().sub(axis.clone().multiplyScalar(toHole.dot(axis))).length();
-        return { off, face: Math.abs(p.dot(x.out) - half), inward: axis.dot(x.out) };
-      });
-      // the paths: sampled through stage 4, the bolts never enter the unit body's box (except along their axis in the slot at the end) and stay above the roof
-      const u = a.product.slots.product.object; let body = new T.Box3(); u.getObjectByName('n2').traverse((m) => { if (m.isMesh) body.expandByObject(m); });
-      const roof = I.state().machine.roofY; let clash = 0, low = 0, samples = 0;
-      for (let t = 3.8; t < I.durOf(3); t += 0.05) {
-        I.stage = 3; I.t = t; I.apply({ camera: false });
-        for (const x of B.bolts) {
-          if (!x.g.visible || x.state === 'installed') continue;
-          const bb = new T.Box3().setFromObject(x.g); samples++;
-          const inSlot = x.state === 'installing' && (t - (3.8 + 1.8 + x.group * 1.7)) > 0.9;
-          if (!inSlot && bb.intersectsBox(body.clone().expandByScalar(-0.002))) clash++;
-          if (bb.min.y < roof + 0.001) low++;
-        }
-      }
-      const durs = I.state().durations;
-      return { n: B.bolts.length, flangeR: Math.max(gb.max.x, gb.max.y), under: gb.max.z, seated, clash, low, samples, durs };
-    });
-    check(H.n === 8 && Math.abs(H.under - 0.01905) < 1e-4 && Math.abs(H.flangeR - 0.006985) < 2e-4,
-      `8 serrated flange bolts 1/4-20 × 3/4 in, drawn with the CAD bolt (n91): ${(H.under * 1000).toFixed(2)} mm under the flange, flange Ø${(H.flangeR * 2000).toFixed(2)} mm`);
-    check(H.seated.every((s) => s.off < 5e-4 && s.face < 1e-4 && s.inward < -0.999),
-      `seated: each bolt's axis runs through its clip-nut hole (≤ ${(Math.max(...H.seated.map((s) => s.off)) * 1000).toFixed(2)} mm), its flange on the outer face of the tray flange, pointing into the unit`);
-    check(H.clash === 0 && H.low === 0 && H.samples > 200,
-      `on the way (${H.samples} samples) no bolt passes through the unit or goes below the machine roof; they travel around the unit and enter only along their axis`);
-    check(Math.abs(H.durs[3] - 13.4) < 0.01 && H.durs[0] === 4.5,
-      `stage 4 includes the hardware (${H.durs[3].toFixed(1)} s for the Standard Base): unit lowered, bolts introduced, four sides fastened`);
-    // panel + 3D sync while playing stage 4
-    const P = await page.evaluate(async () => {
-      const a = app, I = a.install, rows = () => [...document.querySelectorAll('#inst-hw-list li')].map((l) => ({ id: l.dataset.item, active: l.classList.contains('is-active'), state: (l.querySelector('.hw-state') || {}).textContent }));
-      I.go(3, { play: false }); I.stage = 3; I.t = 4.5; I.apply({ camera: false }); I.emit();
-      const intro = rows(), tags = Object.keys(a.tags.positions()).filter((k) => k.startsWith('hw:'));
-      I.t = 8.0; I.apply({ camera: false }); I.emit(); const mid = rows();
-      // a bolt picked in 3D marks its row; a row shows its item (the camera frames it)
-      const bolt = I.hw.built.bolts[0];
-      a.selection.select({ ...I.hw.resolvePick(bolt.mesh), point: bolt.g.getWorldPosition(new a.THREE.Vector3()) });
-      const sel = [...document.querySelectorAll('#inst-hw-list li.is-selected')].map((l) => l.dataset.item);
-      a.selection.clear();
-      const moves = a.viewer.moves; document.querySelector('#inst-hw-list li[data-item="flange-bolt"] button').click();
-      await new Promise((r) => setTimeout(r, 900)); a.viewer.render();
-      const c = a.viewer.camera, inView = I.hw.built.bolts.filter((x) => { const p = x.g.getWorldPosition(new a.THREE.Vector3()).project(c); return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1; }).length;
-      // play stage 4 to its end
-      I.go(3); await I.done();
-      const end = rows();
-      // other mountings: nothing of the Standard's hardware
-      a.store.set({ mounting: 'pedestal' }); await a.product.ready; await new Promise((r) => setTimeout(r, 400));
-      I.go(3, { play: false }); I.emit();
-      const ped = { built: !!I.hw.built, rows: [...document.querySelectorAll('#inst-hw-list li')].map((l) => l.textContent), dur: I.durOf(3) };
-      a.store.set({ mounting: 'standard' }); await a.product.ready; await new Promise((r) => setTimeout(r, 400));
-      return { intro, tags, mid, sel, moved: a.viewer.moves > moves, inView, end, ped };
-    });
-    check(P.intro.find((r) => r.id === 'flange-bolt').active && P.intro.find((r) => r.id === 'clip-nut').active && P.tags.includes('hw:bolts') && P.tags.includes('hw:nuts'),
-      'introduction: the bolts appear in a row in front of the unit; the panel and two labels in 3D name the bolts and the clip nuts with their quantities');
-    check(/\d \/ 8 fastened/.test(P.mid.find((r) => r.id === 'flange-bolt').state) && /8 \/ 8 fastened/.test(P.end.find((r) => r.id === 'flange-bolt').state),
-      `fastening: the panel counts the bolts as they are driven in ("${P.mid.find((r) => r.id === 'flange-bolt').state}" → "${P.end.find((r) => r.id === 'flange-bolt').state}" when the stage has played)`);
-    check(P.sel.join() === 'flange-bolt' && P.moved && P.inView === 8,
-      'a bolt selected in 3D marks its panel row; the panel row shows the bolts in 3D (the camera frames all 8)');
-    check(!P.ped.built && P.ped.rows.length === 1 && /to be confirmed by AEROEX/.test(P.ped.rows[0]) && P.ped.dur === 5,
-      'Pedestal: no Standard Base hardware is shown; the panel says its fixing hardware is to be confirmed by AEROEX');
-    await page.click('#btn-install'); await page.waitForFunction(() => !app.install.active);
+    // [H] the v0.7 Standard Base hardware checks are superseded by tests/v08.cjs [F] / [S] (every base, drill, collisions)
 
-    // ------------------------------------------------------------------------------------------------------------
     console.log('\n[F] filtration illustration');
     const F = await page.evaluate(async () => {
       const a = app, f = a.filtration, T = a.THREE;
@@ -170,8 +99,8 @@ async function openPage(context, hash = '') {
     check(F.stats.caught.stage1 > 50 && F.stats.caught.stage2 > 20 && F.stats.caught.hepa > 10 && F.d.before > F.d.middle && F.d.middle > F.d.after,
       `particles caught at Filter Stage 1 (${F.stats.caught.stage1}), Filter Stage 2 (${F.stats.caught.stage2}) and the HEPA filter (${F.stats.caught.hepa}); moving particles per metre fall stage by stage (${F.d.before.toFixed(0)} → ${F.d.middle.toFixed(0)} → ${F.d.after.toFixed(0)})`);
     check(F.out === 0 && F.inside > 300, `inside the unit all ${F.inside} particles stay within its walls (in the cross-section of each part of the air path)`);
-    check(F.steps.map((s) => s.id).join() === 'inlet,stage1,stage2,impeller,hepa,outlet' && F.tagHepa === 'HEPA Filter 95%' && F.steps.filter((s) => s.pct).every((s) => s.cite) && /not an airflow or efficiency simulation/.test(F.card.disc),
-      'unit view: Inlet → Filter Stage 1 (Innovative Mechanical Element) → Filter Stage 2 (Demister Element) → Motorized Impeller → HEPA Filter 95% → Clean Air Outlet; percentages only in sentences quoted from aeroex.com (cited); the card says it is an illustration');
+    check(F.steps.map((s) => s.id).join() === 'inlet,stage1,stage2,impeller,hepa,outlet' && F.tagHepa === 'HEPA Filter 95%' && F.steps.filter((s) => s.pct).every((s) => (s.id === 'stage1' || s.id === 'stage2') && !s.cite) && /not an airflow or efficiency simulation/.test(F.card.disc),
+      'unit view: Inlet → Filter Stage 1 (Innovative Mechanical Element) → Filter Stage 2 (Demister Element) → Motorized Impeller → HEPA Filter 95% → Clean Air Outlet; percentages only in AEROEX\u2019s own product-page sentences of Stage 1 and 2 (no source line since v0.8, as asked); the card says it is an illustration');
     check(F.pool === 2600 && F.draws === 1 && F.stats.updateMs < 6, `one draw call, a fixed pool of ${F.pool} particles, update ${F.stats.updateMs.toFixed(2)} ms per step`);
     const C = await page.evaluate(async () => {
       const a = app, f = a.filtration, s = f.sim, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -208,7 +137,7 @@ async function openPage(context, hash = '') {
       const a = app, f = a.filtration, s = f.sim;
       await f.open('machine'); f.pause(); for (let i = 0; i < 120; i++) f.advance(1 / 30);
       const place = a.install.state().place, src = s.machinePath[1].p, roof = a.install.state().machine.roofY;
-      const r = { install: a.install.active, steps: f.steps.map((x) => x.id).join(), srcBelowRoof: src.y < roof - 0.1, opening: s.machinePath[3].p.distanceTo(new a.THREE.Vector3(...place.opening.centre)) < 1e-6,
+      const r = { install: a.install.active, steps: f.steps.map((x) => x.id).join(), srcBelowRoof: src.y < roof - 0.1, opening: s.machinePath.some((n) => n.p.distanceTo(new a.THREE.Vector3(...place.opening.centre)) < 1e-6),   // since v0.8 the path starts in the cutting zone (more nodes before the opening)
         machineXray: (() => { let m = null; a.install.machine.traverse((x) => { if (!m && x.isMesh) m = x; }); return m.material.transparent; })() };
       f.close();
       let copies = 0; a.product.slots.product.object.traverse((m) => { if (m.isMesh && m.userData.cutOrig) copies++; });
@@ -216,7 +145,7 @@ async function openPage(context, hash = '') {
       return r;
     });
     check(M.install && M.steps === 'source,inlet,stage1,stage2,impeller,hepa,outlet' && M.srcBelowRoof && M.opening && M.machineXray,
-      'with the CNC machine: mist and smoke start inside the machine enclosure (translucent), travel to the installation opening and up into the unit');
+      `with the CNC machine: mist and smoke start inside the machine enclosure (translucent), travel to the installation opening and up into the unit${M.install && M.srcBelowRoof && M.opening && M.machineXray ? '' : ' ' + JSON.stringify(M)}`);
     check(!M.after.active && !M.after.install && !M.after.particles && M.after.copies === 0 && M.after.tags === 0, 'Exit: back to the product view — no particles, no labels, every material restored');
 
     // ------------------------------------------------------------------------------------------------------------
@@ -254,24 +183,24 @@ async function openPage(context, hash = '') {
     const E = await page.evaluate(async () => {
       const a = app, vp = document.getElementById('viewport'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const k0 = a.store.key;
-      document.getElementById('btn-expand').click(); await wait(300);
-      const r = vp.getBoundingClientRect(), strip = [...document.querySelectorAll('#vp-mounts .mcard')].length;
-      const canvas = vp.querySelector('canvas').getBoundingClientRect();
+      document.getElementById('btn-expand').click(); await wait(400);
+      const r = { width: vp.offsetWidth, height: vp.offsetHeight }, strip = [...document.querySelectorAll('#vp-mounts .mcard')].length;   // layout size (v0.8 animates the change)
+      const canvas = { width: vp.querySelector('canvas').clientWidth };
       document.querySelector('#vp-mounts [data-mounting="offset-pedestal"]').click(); await a.product.ready;
       const changed = a.store.view.selection.mounting;
       // orbit / zoom / pan do not change the configuration
       const c = a.viewer.controls; c.rotateLeft && c.rotateLeft(0.4); c.update(); a.viewer.render();
       const kAfter = a.store.key;
-      document.getElementById('vp-exit').click(); await wait(300);
-      const r2 = vp.getBoundingClientRect();
+      document.getElementById('vp-exit').click(); await wait(400);
+      const r2 = { width: vp.offsetWidth };
       document.getElementById('btn-expand').click(); await wait(200);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await wait(200);
       const esc = !vp.classList.contains('is-expanded');
       a.store.set({ mounting: 'standard' }); await a.product.ready;
-      return { full: r.width === innerWidth && r.height === innerHeight && canvas.width === innerWidth, strip, changed, k0, kAfter, exited: r2.width < innerWidth, esc, exitBtn: document.getElementById('vp-exit').hidden };
+      return { full: r.width === innerWidth && r.height === innerHeight && canvas.width === innerWidth, strip, changed, k0, kAfter, exited: r2.width < innerWidth, esc, exitBtn: document.getElementById('xbar').hidden };
     });
     check(E.full && E.strip === 6 && E.changed === 'offset-pedestal' && E.exited && E.esc && E.exitBtn,
-      'Explore in 3D: the view fills the window on black with the six mounting buttons over it (a click changes the mounting); "Exit 3D view" or Escape returns to the configurator');
+      `Explore in 3D: the view fills the window on black with the six mounting buttons over it (a click changes the mounting); "Exit 3D view" or Escape returns to the configurator${E.full && E.strip === 6 && E.changed === 'offset-pedestal' && E.exited && E.esc && E.exitBtn ? '' : ' ' + JSON.stringify(E)}`);
     check(E.kAfter === 'MF550-OFFPED-H95-C0', 'turning, zooming and panning never change the configuration (it changes only by the selectors)');
     const fsb = await page.evaluate(async () => { const b = document.getElementById('btn-fullscreen'); b.click(); await new Promise((r) => setTimeout(r, 500)); const r = { full: !!document.fullscreenElement, exp: document.getElementById('viewport').classList.contains('is-expanded') }; if (document.fullscreenElement) await document.exitFullscreen(); document.getElementById('vp-exit').click(); return r; });
     check(fsb.exp, `Full screen: the 3D view expands${fsb.full ? ' and the browser goes full screen' : ' (this headless browser refuses true full screen; on a desktop browser it goes full screen)'}`);

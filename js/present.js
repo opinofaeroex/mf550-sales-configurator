@@ -75,10 +75,14 @@ async function main() {
   $('btn-filter-view').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); product.setFilterView(on); });
   const install = new InstallationView({ viewer, product, library, store });
   install.tags = new Tags(viewer, $('tag-layer'));
-  const installUi = installationPanel(install, store, toast);
+  let expanded = null, filtration = null;                         // set below (the installation opens in the large view)
+  const installUi = installationPanel(install, store, toast, () => {}, {
+    onOpen: async () => { if (expanded) expanded.expand(); if (filtration && filtration.active) filtration.close(); },
+    isOpen: () => install.active && !(filtration && filtration.active),
+  });
   const selection = componentLabels({ viewer, product, install, store, layer: $('sel-layer') });
   selection.onChange((s) => installUi.markSelected(s));
-  const filtration = new FiltrationView({ viewer, product, install, store, tags: install.tags });
+  filtration = new FiltrationView({ viewer, product, install, store, tags: install.tags });
   filtrationPanel(filtration);
   filtration.onChange((st) => { const fb = $('btn-filter-view'); fb.disabled = st.active; if (st.active && fb.getAttribute('aria-pressed') === 'true') { fb.setAttribute('aria-pressed', 'false'); product.setFilterView(false); } });
   window.presentation.filtration = filtration;
@@ -86,7 +90,7 @@ async function main() {
   const syncHotspots = () => hotspots.setEnabled(!install.active && !filtration.active);
   install.onChange(syncHotspots); filtration.onChange(syncHotspots);
   window.presentation.hotspots = hotspots;
-  window.presentation.expanded = expandedView({ viewer, mounts: false });
+  window.presentation.expanded = expanded = expandedView({ viewer, mounts: false });
   mediaUi({ store, viewer, product, toast });
 
   // the installation video of this link's mounting: a short-lived URL signed by the server for this valid link only.

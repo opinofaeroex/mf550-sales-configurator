@@ -1,0 +1,28 @@
+{
+  "source": "Mist-Fit 550 assembly app (opinofaeroex/mf550-assembly, public/assets/unit/tools): the supplied tool models, copied unchanged",
+  "frame": "origin = working point, +Y = from the working point into the tool; metres",
+  "tools": {
+    "drill": {
+      "name": "Cordless drill",
+      "file": "assets/models/tools/drill.glb",
+      "source": "cc2672ec-Drill_with_9-16_Deep_Socket.step (supplied)",
+      "note": "cordless drill, 1/4 in hex to 1/4 in square adapter, 6-point deep socket (supplied 9/16 in, shown resized radially to the bolt's measured hex, as in the assembly app)",
+      "socket": { "nodes": ["Deep_Socket_9-16in_1-4in_Drive_6pt"], "acrossFlatsMm": 14.2875 },
+      "spin": [
+        { "nodes": ["Deep_Socket_9-16in_1-4in_Drive_6pt", "Adapter_1-4in_Hex_to_1-4in_Square"], "pivot": [0, 0, 0] },
+        { "nodes": ["Drill_Part_06"], "pivot": [0, 0.116392, -0.006732] }
+      ],
+      "colourFixes": [{ "node": "Drill_Part_26", "colourOf": "Drill_Part_25", "why": "coplanar with the orange handle shell (z-fighting), as fixed in the assembly app v4.4" }],
+      "boundsM": [[-0.0285, 0.0, -0.1602], [0.0285, 0.2289, 0.0145]]
+    },
+    "ratchet": {
+      "name": "3/8 in drive ratchet",
+      "file": "assets/models/tools/ratchet.glb",
+      "source": "059d2df1-Husky_Socket_Wrench.stp (supplied), with the deep socket of the supplied drill model",
+      "note": "used where the drill does not fit (checked against the CAD); the socket is resized radially to the bolt's measured hex",
+      "socket": { "nodes": ["Deep_Socket"], "acrossFlatsMm": 14.2875 },
+      "body": ["Ratchet"],
+      "boundsM": [[-0.0178, 0.0, -0.0178], [0.1822, 0.0777, 0.0178]]
+    }
+  }
+}

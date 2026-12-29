@@ -1,0 +1,35 @@
+{
+ "mounting": "side-mount",
+ "kit": "M05SIK-0004-XF",
+ "title": "Hardware: Side Mount",
+ "drawing": "M05SIK-0004-XF",
+ "operations": [
+  {
+   "id": "base",
+   "stage": 2,
+   "holes": "holes.json",
+   "bolt": "hex-bolt",
+   "title": "Side Mount wall plate to the machine side",
+   "where": "Through the wall plate's 9 clearance holes and the machine side wall",
+   "washer": "nut",
+   "nut": "machine",
+   "source": "Installation drawing M05SIK-0004-XF sheet 2: Hex Bolt 1/4\"-20 (x9); Sealing Washer 1/4\" (x9) and Hex Nut 1/4\"-20 (x9) inside the machine. Apply a sealant to the mating surface if required."
+  },
+  {
+   "id": "unit",
+   "stage": 3,
+   "title": "Mist-Fit 550 to the tray",
+   "holes": "slots",
+   "bolt": "hex-bolt",
+   "washer": "head",
+   "nut": "clip-nut",
+   "where": "Through the tray's 8 flange slots into the unit's 8 clip nuts",
+   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD."
+  }
+ ],
+ "flags": [],
+ "flange": {
+  "thicknessM": 0.0015,
+  "source": "tray sheet, measured: plate underside 1.5 mm below its top face (data/bases/*.json); the flanges are the same sheet"
+ }
+}

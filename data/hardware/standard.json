@@ -1,48 +1,36 @@
 {
  "mounting": "standard",
  "kit": "M05SIK-0011-XC",
- "title": "Hardware: Standard Base to Mist-Fit 550",
- "note": "The unit is fixed to the tray only. How the tray and its collar are fixed to the machine is not in the supplied CAD or ERP: to be confirmed by AEROEX.",
- "items": [
+ "title": "Hardware: Standard Base",
+ "drawing": "M05SIK-0001-XE",
+ "operations": [
   {
-   "id": "clip-nut",
-   "name": "Clip nut 1/4-20 (U-type)",
-   "qty": 8,
-   "where": "On the unit's base flange, one at each of the 8 fixing holes (fitted during unit assembly, step 2)",
-   "part": "ERP CS-694 · extruded panel nut 1/4-20",
-   "source": "Mist-Fit 550 CAD, Nuts_Base (item 107); purchasing data of the assembly app",
-   "nodes": [
-    "n168",
-    "n169",
-    "n170",
-    "n171",
-    "n172",
-    "n173",
-    "n174",
-    "n175"
-   ]
+   "id": "base",
+   "stage": 2,
+   "holes": "holes.json",
+   "bolt": "hex-bolt",
+   "title": "Standard Base to the machine roof",
+   "where": "Down through the tray plate's 4 clearance holes (10 in square) and the machine roof",
+   "washer": "head",
+   "nut": "machine",
+   "source": "Installation drawing M05SIK-0001-XE (Installation, MF-550, Base Plate): Hex Bolt 1/4\"-20 (x4) with 1/4\" Sealing Washer; Hex Nut 1/4\"-20 (x4) inside the machine. Drill the roof using the base plate as a template.",
+   "note": "The drawing is for Base Plate M05SIK-0001-XE; the Standard kit's tray (M05SUB-0041-XC) has the same plate: 15.375 in square, 4 clearance holes on a 10 in square, Ø6 in collar (measured in the CAD)."
   },
   {
-   "id": "flange-bolt",
-   "name": "Serrated flange bolt 1/4-20 × 3/4 in",
-   "qty": 8,
-   "where": "Through the tray's 8 flange slots into the unit's clip nuts",
-   "part": "ERP CS-640 · 1/4-20 × 3/4 serrated flange bolt, zinc (unit assembly)",
-   "source": "Fastener confirmed by AEROEX (21 Dec 2026). 3D model: the hex flange bolt 1/4-20 × 3/4 of the Mist-Fit 550 CAD (n91: Ø6.35 mm, 19.05 mm under the flange)",
-   "model": "n91",
-   "underHeadM": 0.01905
-  },
-  {
-   "id": "machine-fixing",
-   "name": "Base to machine fixing",
-   "qty": null,
-   "status": "to be confirmed by AEROEX",
-   "where": "Tray and collar to the machine roof",
-   "source": "Not in the supplied CAD or ERP"
+   "id": "unit",
+   "stage": 3,
+   "title": "Mist-Fit 550 to the tray",
+   "holes": "slots",
+   "bolt": "hex-bolt",
+   "washer": "head",
+   "nut": "clip-nut",
+   "where": "Through the tray's 8 flange slots into the unit's 8 clip nuts",
+   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD."
   }
  ],
+ "flags": [],
  "flange": {
   "thicknessM": 0.0015,
-  "source": "M05SUB-0041-XC tray sheet, measured: plate underside 1.5 mm below its top face (data/bases/standard.json); the flanges are the same sheet"
+  "source": "tray sheet, measured: plate underside 1.5 mm below its top face (data/bases/*.json); the flanges are the same sheet"
  }
 }

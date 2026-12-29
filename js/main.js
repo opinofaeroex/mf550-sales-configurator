@@ -4,7 +4,7 @@ import { allConfigurations, configKey, parseKey, resolve, ASSETS, HEPA } from '.
 import { Viewer } from './scene/Viewer.js';
 import { AssetLibrary } from './scene/AssetLibrary.js';
 import { ProductScene } from './scene/ProductScene.js';
-import { mountingSelector, optionGroup, productPanel, summaryPanel, makeToast } from './ui/controls.js';
+import { mountingSelector, optionGroup, segmentGroup, productPanel, summaryPanel, makeToast } from './ui/controls.js';
 import { autoFit, fitLayout } from './ui/fit.js';
 import { InstallationView } from './install/InstallationView.js';
 import { installationPanel } from './ui/installation.js';
@@ -16,7 +16,7 @@ import { Tags } from './ui/tags.js';
 import { FiltrationView, filtrationPanel } from './ui/filtration.js';
 import { Hotspots, expandedView } from './ui/hotspots.js';
 
-export const VERSION = '0.7.0';   // studio rendering, Standard Base hardware animation, filtration illustration, website interactions
+export const VERSION = '0.8.0';   // compact layout, expanded view on base selection, drill fastening on all six bases, filtration in operation
 
 const $ = (id) => document.getElementById(id);
 const toast = makeToast();
@@ -24,10 +24,14 @@ const store = new ConfigStore();
 const viewer = new Viewer($('viewport'));
 const library = new AssetLibrary();
 const product = new ProductScene(viewer, library);
+const expanded = expandedView({ viewer });                     // one layout state for the 3D view (normal / expanded)
+let stage = null;                                              // what a mounting pick does (set below)
 
 productPanel();
-mountingSelector($('mount-top'), store, { variant: 'cards' });
-mountingSelector($('car-track'), store, { variant: 'carousel' });
+// picking a mounting base (top cards, carousel, expanded bar) opens the large view with the unit working on the machine
+const pick = (id) => stage && stage.pickMounting(id);
+mountingSelector($('mount-top'), store, { variant: 'cards', onPick: pick });
+mountingSelector($('car-track'), store, { variant: 'carousel', onPick: pick });
 optionGroup($('opt-hepa'), store, 'hepa');
 optionGroup($('opt-carbon'), store, 'carbon');
 const refit = autoFit();                                        // scale the desktop layout to the window
@@ -59,7 +63,10 @@ $('car-next').addEventListener('click', () => step(1));
 // installation view (Phase 3): the configured unit on the demonstration CNC lathe
 const install = new InstallationView({ viewer, product, library, store });
 const tags = install.tags = new Tags(viewer, $('tag-layer'));       // labels pinned in 3D (hardware, filtration, hotspots)
-const installUi = installationPanel(install, store, toast, refit);
+const installUi = installationPanel(install, store, toast, refit, {
+  onOpen: async () => { expanded.expand(); if (filtration.active) filtration.close(); },
+  isOpen: () => install.active && !(filtration && filtration.active),
+});
 
 // click / tap a part: highlight and name it (CNC Machine, the mounting base, the unit's components, the HEPA element)
 const selection = componentLabels({ viewer, product, install, store, layer: $('sel-layer') });
@@ -72,13 +79,29 @@ filtrationPanel(filtration, { refit });
 const hotspots = new Hotspots({ viewer, product, store, layer: $('hs-layer'), hepaText: () => { const h = HEPA.find((x) => x.id === store.view.selection.hepa); return { title: `HEPA Filter ${h.label}`, text: `The final filter stage of this configuration: the ${h.label} HEPA filter (${h.size}). It captures the remaining fine particles and smoke.` }; } });
 const syncHotspots = () => hotspots.setEnabled(!install.active && !filtration.active);
 install.onChange(syncHotspots);
-mountingSelector($('vp-mounts'), store, { variant: 'cards' });
-const expanded = expandedView({ viewer });
+mountingSelector($('vp-mounts'), store, { variant: 'cards', onPick: pick });
+segmentGroup($('x-hepa'), store, 'hepa'); segmentGroup($('x-carbon'), store, 'carbon');
+store.subscribe((v) => { $('x-key').textContent = v.key; });
 filtration.onChange((st) => {                                    // the product's own filter view is off meanwhile
-  syncHotspots();
+  syncHotspots(); installUi.render(install.state());
   const fb = $('btn-filter-view'); fb.disabled = st.active;
   if (st.active && fb.getAttribute('aria-pressed') === 'true') { fb.setAttribute('aria-pressed', 'false'); product.setFilterView(false); }
 });
+
+// a mounting base picked: the large view, and the unit at work on the machine (filtration running) — or, while the
+// installation is open, the installation of that base. The selection, stage, time and camera of the content stay.
+stage = {
+  auto: true,                                                              // the policy (tests of the plain configurator switch it off)
+  async pickMounting() {
+    if (!this.auto) return;
+    expanded.expand();
+    if (install.active && !filtration.active) return;                      // the installation relayouts itself
+    try {
+      if (filtration.active && filtration.mode === 'machine') { if (!filtration.playing) filtration.resume(); return; }
+      await filtration.open('machine', { overview: true });
+    } catch (e) { console.error('[filtration]', e); toast('The machine view could not be loaded. Check the connection and try again.'); }
+  },
+};
 
 // backend (Phase 4): Google sign-in for @aeroex.com, save, quotes, 7-day customer links — inert until configured
 const session = new Session();
@@ -90,4 +113,4 @@ mediaUi({ store, viewer, product, toast });
 document.addEventListener('ar-exit', () => { const s = viewer.renderer.xr.getSession && viewer.renderer.xr.getSession(); if (s) s.end(); });
 
 // diagnostics and test hooks (no secrets here: the page holds none)
-window.app = { VERSION, THREE, store, viewer, library, product, install, selection, tags, filtration, hotspots, expanded, session, backend, fitLayout, catalog: { allConfigurations, configKey, parseKey, resolve, ASSETS } };
+window.app = { VERSION, THREE, store, viewer, library, product, install, selection, tags, filtration, hotspots, expanded, stage, session, backend, fitLayout, catalog: { allConfigurations, configKey, parseKey, resolve, ASSETS } };
