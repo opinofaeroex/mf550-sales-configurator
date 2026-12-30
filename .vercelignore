@@ -1,12 +1,14 @@
 # Only the static app is deployed (no build step). Development, pipeline and test files stay out.
+# Root folders are anchored with "/": an unanchored name also matches deeper folders (in v0.8 "tools" removed
+# assets/models/tools/, so the drill and ratchet were missing on Vercel and the fastening never started).
 node_modules
-tests
-pipeline
-tools
-supabase
-docs
+/tests
+/pipeline
+/tools
+/supabase
+/docs
 *.md
 !README.md
-package.json
-package-lock.json
+/package.json
+/package-lock.json
 .gitignore
