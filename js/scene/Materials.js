@@ -34,6 +34,9 @@ export const CLASSES = Object.freeze({
   galv: { rough: 0.38, metal: 0.85, scale: [55, 55, 55], amp: 0.012, roughVar: 0.32, albedoVar: 0.16, tint: [0.86, 0.88, 0.9] },
   // HEPA filter frame (the box around the pleated media): bright galvanised sheet that stays readable on the black stage
   frame: { rough: 0.42, metal: 0.45, env: 2.6, scale: [55, 55, 55], amp: 0.008, roughVar: 0.22, albedoVar: 0.08, tint: [0.80, 0.82, 0.84] },
+  // the same light finish with a fine, even grain: the carbon unit's tray and round canisters (the coarse frame grain
+  // reads as facets on a curved surface)
+  'frame-fine': { rough: 0.4, metal: 0.45, env: 2.4, scale: [420, 420, 420], amp: 0.006, roughVar: 0.05, albedoVar: 0.02, tint: [0.80, 0.82, 0.84] },
   stainless: { rough: 0.3, metal: 1.0, scale: [30, 900, 900], amp: 0.02, roughVar: 0.1, albedoVar: 0.04, tint: [0.78, 0.79, 0.8] },
   alu: { rough: 0.33, metal: 1.0, scale: [24, 900, 900], amp: 0.02, roughVar: 0.12, albedoVar: 0.05, tint: [0.88, 0.89, 0.9] },
   zinc: { rough: 0.26, metal: 1.0, scale: [400, 400, 400], amp: 0.01, roughVar: 0.15, albedoVar: 0.05, tint: [0.82, 0.84, 0.88] },
@@ -138,15 +141,18 @@ export class MaterialSystem {
   }
 
   classify(o, kind, color, src) {
-    const name = (x) => { for (let p = x; p; p = p.parent) if (p.name) { const n = p.name; if (/^n\d+$/.test(n) || ['housing', 'element', 'gasket', 'rivets', 'rails'].includes(n) || n.startsWith('DEMO_')) return n; } return ''; };
+    const name = (x) => { for (let p = x; p; p = p.parent) if (p.name) { const n = p.name; if (/^n\d+$/.test(n) || ['housing', 'element', 'gasket', 'rivets', 'rails', 'plenum', 'canisters', 'fasteners'].includes(n) || n.startsWith('DEMO_')) return n; } return ''; };
     const n = name(o);
     if (kind === 'product') {
       // the GLB nodes carry the CAD node ids (n2, n64 …): their class comes from the verified part names
       for (let p = o; p; p = p.parent) if (this.unitClasses && this.unitClasses[p.name]) return this.unitClasses[p.name];
       return 'keep';
     }
-    if (kind === 'hepa' || kind === 'carbon') {
-      return { housing: kind === 'carbon' ? 'galv' : 'frame', rails: 'galv', gasket: 'rubber', rivets: 'alu', element: kind === 'carbon' ? 'carbon-media' : 'media' }[n] || 'keep';
+    if (kind === 'carbon') {                                        // M05SAF-0218-XB (pipeline/convert_carbon.py node names)
+      return { housing: 'frame-fine', plenum: 'frame-fine', canisters: 'frame-fine', gasket: 'rubber', fasteners: 'alu' }[n] || 'keep';   // light galvanised (reads on the black stage)
+    }
+    if (kind === 'hepa') {
+      return { housing: 'frame', rails: 'galv', gasket: 'rubber', rivets: 'alu', element: 'media' }[n] || 'keep';
     }
     if (kind === 'base') {
       // sheet-metal parts are the kit's powder-coat finish (agreed grey); the rest keep their STEP colours as zinc / steel

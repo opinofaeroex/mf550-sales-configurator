@@ -40,7 +40,10 @@ export class Hotspots {
     store.subscribe(() => { this.reset(); });
   }
 
-  setEnabled(on) { this.enabled = on; if (!on) this.reset(); this.layer.hidden = !on; this.viewer.requestRender(); }
+  setEnabled(on) {
+    if (this.enabled === on && this.layer.hidden === !on) return;   // called on every view change: only a real change redraws
+    this.enabled = on; if (!on) this.reset(); this.layer.hidden = !on; this.viewer.requestRender();
+  }
 
   /** Open / close one hotspot (the stages need the door open; opening one stage closes the other). */
   toggle(id) {
@@ -105,6 +108,8 @@ export class Hotspots {
     for (const o of this.nodes(CLAMP)) { const b = this.base(o); o.position.copy(b.p).add(new THREE.Vector3(0, clampUp + filterUp, 0)); }
     const h = this.product.slots.hepa.object;
     if (h) { const b = this.base(h); h.position.copy(b.p).add(new THREE.Vector3(0, filterUp, 0)); }
+    const c = this.product.slots.carbon.object, cs = this.product.carbonSeat();   // the carbon unit rests on the filter
+    if (c && cs) c.position.copy(cs).add(new THREE.Vector3(0, filterUp, 0));
     u.updateMatrixWorld(true);
     this.viewer.requestRender();
   }
@@ -124,6 +129,8 @@ export class Hotspots {
       out[k] = c.addScaledVector(fx, Math.abs(fx.dot(size)) / 2);
     }
     const h = this.product.slots.hepa.object; if (h) { const b = new THREE.Box3().setFromObject(h); out.hepa = b.getCenter(new THREE.Vector3()).setY(b.max.y); }
+    const c = this.product.slots.carbon.object;                       // with the carbon unit on it: on the carbon plate
+    if (h && c) { const b = new THREE.Box3().setFromObject(c); out.hepa = b.getCenter(new THREE.Vector3()).setY(b.min.y + 0.045); }
     return out;
   }
 

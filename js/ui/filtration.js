@@ -37,7 +37,8 @@ export function stepsFor(view, machine, { overview = false } = {}) {
   steps.push({ id: 'stage2', short: 'Stage 2', title: 'Filter Stage 2', sub: 'Demister Element', text: 'The Demister Element supports the 1st stage to ensure up to 95% of the mist and swarf is removed with washable filters.' });
   steps.push({ id: 'impeller', short: 'Impeller', title: 'Motorized Impeller', sub: 'Draws the air through the unit', text: 'The impeller draws the air in below it and up through the unit, to the final filter stage.', cite: 'Mist-Fit 550 assembly instructions (step 34)' });
   steps.push({ id: 'hepa', short: 'HEPA', title: `HEPA Filter ${h.label}`, sub: `Selected option \u00b7 ${h.size}`, text: `The HEPA filter of this configuration (${h.label}, ${h.size}) captures the remaining fine particles and smoke.` });
-  steps.push({ id: 'outlet', short: 'Outlet', title: 'Clean Air Outlet', sub: 'Top of the unit', text: 'The filtered air leaves through the top of the unit.' });
+  if (view.selection.carbon) steps.push({ id: 'carbon', short: 'Carbon', title: 'Carbon Filter Unit', sub: `Selected option \u00b7 ${ASSETS['carbon-unit'].erp}`, text: 'The Carbon Filter Unit sits on the HEPA filter (its gasket on the filter housing; position to be confirmed by AEROEX). The air leaving the HEPA filter passes up through its four canisters.' });
+  steps.push({ id: 'outlet', short: 'Outlet', title: 'Clean Air Outlet', sub: view.selection.carbon ? 'Top of the carbon canisters' : 'Top of the unit', text: view.selection.carbon ? 'The filtered air leaves at the top of the carbon canisters.' : 'The filtered air leaves through the top of the unit.' });
   return steps;
 }
 
@@ -64,7 +65,7 @@ export class FiltrationView {
     return {
       active: this.active, mode: this.mode, view: this.view, particles: this.particles, playing: this.playing, speed: this.speed,
       step: this.step, t: this.t, steps: this.steps, autoCamera: this.autoCamera,
-      carbon: v.selection.carbon ? `${ASSETS['carbon-unit'].label}: selected, not shown \u2014 ${pendingReason('carbon-unit')}.` : '',
+      carbon: v.selection.carbon && pendingReason('carbon-unit') ? `${ASSETS['carbon-unit'].label}: selected, not shown \u2014 ${pendingReason('carbon-unit')}.` : '',
       stats: this.sim.stats,
     };
   }
@@ -81,6 +82,7 @@ export class FiltrationView {
     if (mode === 'machine') {
       this.enteredInstall = this.enteredInstall || !this.install.active;
       if (!this.install.active) await this.install.enter();
+      this.install.held = true;                                      // a base change keeps the unit installed here
       this.install.pause(false);
       await this.install.go(4, { play: false });
       this.install.autoCamera = false;
@@ -102,7 +104,9 @@ export class FiltrationView {
 
   async reconfigure() {
     if (!this.active) return;
+    const id = (this.cfgId = (this.cfgId || 0) + 1);
     await this.product.ready; if (this.install.active) await this.install.product.ready;
+    if (!this.active || id !== this.cfgId) return;                   // closed (or changed again) while the models loaded
     const step = this.steps[this.step] && this.steps[this.step].id;
     this.steps = stepsFor(this.store.view, this.mode === 'machine', { overview: this.overview });
     this.step = Math.max(0, this.steps.findIndex((s) => s.id === step));
@@ -115,10 +119,12 @@ export class FiltrationView {
   close() { this.teardown(); this.emit(); }
 
   teardown({ keepInstall = false } = {}) {
-    this.playing = false; this.loopId = (this.loopId || 0) + 1;
+    this.playing = false; this.loopId = (this.loopId || 0) + 1; this.cfgId = (this.cfgId || 0) + 1;
     this.sim.stop(); this.cut.reset(); this.tags.clear('flt:');
     this.viewer.setLightingMode('product');
+    if (!keepInstall) this.install.held = false;
     if (!keepInstall && this.mode === 'machine' && this.enteredInstall && this.install.active) { this.install.exit(); this.enteredInstall = false; }
+    else if (this.install.active && !keepInstall && this.install.pendingRestart) this.install.restart();   // the base changed meanwhile
     else if (this.install.active) { this.install.autoCamera = true; this.install.focus(true); }
     if (!this.install.active) this.viewer.resetCamera(true);
     this.active = false;
@@ -199,6 +205,7 @@ export class FiltrationView {
       stage2: () => ({ target: A.stage2, dir: dirFor(0.85, 0.5, 0.42), dist: 1.05 }),
       impeller: () => ({ target: A.impeller, dir: dirFor(0.8, 0.55, 0.45), dist: 1.1 }),
       hepa: () => ({ target: A.hepa, dir: dirFor(0.8, 0.55, 0.6), dist: 1.15 }),
+      carbon: () => ({ target: A.carbon, dir: dirFor(0.8, 0.55, 0.5), dist: 1.5 }),
       outlet: () => ({ target: A.outlet, dir: dirFor(0.75, 0.6, 0.5), dist: 1.5 }),
     }[id];
     if (!P) return null;
@@ -236,7 +243,8 @@ export class FiltrationView {
     const s = this.steps[this.step]; if (!s) return;
     const k = 0.55 + 0.45 * Math.sin(performance.now() / 260);
     const h = this.product.slots.hepa.object;
-    const map = { stage1: ['n29'], stage2: ['n66'], impeller: ['n190'], hepa: h ? [h] : [] };
+    const cb = this.product.slots.carbon.object;
+    const map = { stage1: ['n29'], stage2: ['n66'], impeller: ['n190'], hepa: h ? [h] : [], carbon: cb ? [cb] : [] };
     this.cut.highlight(map[s.id] || [], map[s.id] ? k : 0);
     for (const [id] of this.tags.items) if (id.startsWith('flt:')) this.tags.items.get(id).el.classList.toggle('is-current', id === `flt:${s.id}`);
   }
@@ -255,6 +263,7 @@ export class FiltrationView {
       ['hepa', `HEPA Filter ${h.label}`, h.size, 80, -40],
       ['outlet', 'Clean Air Outlet', '', 60, -60],
     ];
+    if (this.product.slots.carbon.object) T.push(['carbon', 'Carbon Filter Unit', 'option, on the HEPA filter', -90, -40]);
     if (this.mode === 'machine') T.unshift(['source', 'Cutting zone', 'mist, smoke and metal fines (demonstration machine)', 70, -50]);
     T.push(['inlet', 'Inlet', '', -80, 45]);
     void sideOf;

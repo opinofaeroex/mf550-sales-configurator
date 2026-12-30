@@ -219,22 +219,17 @@ function toolSlices(root, info, k) {
  */
 export function trianglesNear(objects, centre, radius, { front = null, cache = null } = {}) {
   const tris = [], sph = new THREE.Sphere(centre, radius), r2 = radius * radius;
-  const visible = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
   const cx = centre.x, cy = centre.y, cz = centre.z;
   const fp = front && front.p, fn = front && front.n;
   for (const root of objects) {
     if (!root) continue;
-    root.updateMatrixWorld(true);
-    root.traverse((m) => {
-      if (!m.isMesh || m.userData.selOverlay || m.userData.hardware || m.userData.tool || m.userData.enclosed || !visible(m)) return;
-      const mat = Array.isArray(m.material) ? m.material[0] : m.material;
-      if (mat && mat.transparent && mat.opacity < 0.05) return;
-      const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
-      const ws = g.boundingSphere.clone().applyMatrix4(m.matrixWorld); if (!ws.intersectsSphere(sph)) return;
-      if (fn && ws.center.clone().sub(fp).dot(fn) < -ws.radius) return;
+    for (const { m, mw, ws: ws0 } of (root.frozen ? root.items : freezeObstacles(root).items)) {
+      const g = m.geometry;
+      const ws = ws0 || g.boundingSphere.clone().applyMatrix4(mw); if (!ws.intersectsSphere(sph)) continue;
+      if (fn && ws.center.clone().sub(fp).dot(fn) < -ws.radius) continue;
       let W = cache && cache.get(m);
       if (!W) {
-        const pa = g.attributes.position, ix = g.index, n = ix ? ix.count : pa.count, e = m.matrixWorld.elements;
+        const pa = g.attributes.position, ix = g.index, n = ix ? ix.count : pa.count, e = mw.elements;
         W = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) {
           _v.fromBufferAttribute(pa, ix ? ix.getX(i) : i);
@@ -262,9 +257,29 @@ export function trianglesNear(objects, centre, radius, { front = null, cache = n
         }
         for (let k = 0; k < 9; k++) tris.push(W[o + k]);
       }
-    });
+    }
   }
   return new Float32Array(tris);
+}
+
+/**
+ * The meshes of `root` that can meet a tool, with their world matrices and bounding spheres as they are now (visible
+ * meshes only; hardware, tools, selection overlays, fully transparent and enclosed parts left out). A fastening plan
+ * is checked against such a snapshot of the installed pose, so the view can show another stage while it is checked.
+ */
+export function freezeObstacles(root) {
+  const items = [];
+  const visible = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
+  root.updateMatrixWorld(true);
+  root.traverse((m) => {
+    if (!m.isMesh || m.userData.selOverlay || m.userData.hardware || m.userData.tool || m.userData.enclosed || !visible(m)) return;
+    const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+    if (mat && mat.transparent && mat.opacity < 0.05) return;
+    const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+    const mw = m.matrixWorld.clone();
+    items.push({ m, mw, ws: g.boundingSphere.clone().applyMatrix4(mw) });
+  });
+  return { frozen: true, root, items };
 }
 const _ta = new THREE.Vector3(), _tb = new THREE.Vector3(), _tc = new THREE.Vector3(), _tri = new THREE.Triangle(), _cp = new THREE.Vector3();
 function triNearSphere(a, b, c, p, r) {   // a big triangle can pass near the centre with all its corners far away
@@ -339,15 +354,42 @@ export function toolHits(slices, M, tris, { shrink = 0.0005, any = false } = {})
 export class FastenSequence {
   constructor(kit, spec) {
     this.kit = kit; this.spec = spec; this.id = spec.id; this.parent = spec.parent;
-    this.items = []; this.flags = [];
-    this.build();
+    this.items = []; this.flags = []; this.tools = {}; this.ops = [];
+    if (!spec.deferred) this.build();
   }
 
-  build() {
+  /**
+   * Build and check the sequence in slices of `budget` ms, so the page stays responsive while the tool poses and paths
+   * are checked (about 1–4 s on a laptop for a base). `signal.aborted` stops it (another mounting was chosen).
+   * Resolves to the sequence, or null when aborted.
+   */
+  static async create(kit, spec, { budget = 12, signal = null, onProgress = null } = {}) {
+    const s = new FastenSequence(kit, { ...spec, deferred: true });
+    const it = s.steps(); let t0 = performance.now();
+    for (;;) {
+      const r = it.next(); if (r.done) break;
+      if (onProgress) onProgress(r.value);
+      if (performance.now() - t0 > budget) {
+        await new Promise((res) => setTimeout(res, 0));
+        if (signal && signal.aborted) { s.dispose(); return null; }
+        t0 = performance.now();
+      }
+    }
+    return s;
+  }
+
+  /** The whole build at once (no slices). */
+  build() { const it = this.steps(); while (!it.next().done) { /* next slice */ } }
+
+  /** Obstacles as checked: the snapshot of the installed pose when there is one (spec.frozen: root -> snapshot). */
+  obs(roots) { const F = this.spec.frozen; return F ? roots.map((r) => (r && F.get(r)) || r) : roots; }
+
+  *steps() {
     const K = this.kit, S = this.spec, P = this.parent;
     const tw = K.washer.thickness, uh = K.bolt.underHead, nt = K.nut.thickness;
     P.updateMatrixWorld(true);
-    const toWorld = P.matrixWorld, rot = new THREE.Quaternion(); P.getWorldQuaternion(rot);
+    // the parent's place in the snapshot the checks run against (spec.toWorld), else where it is now
+    const toWorld = this.toWorld = S.toWorld ? S.toWorld.clone() : P.matrixWorld.clone();
     this.ops = S.ops.map((o, i) => {
       const seat = new THREE.Vector3(...o.seat), axis = new THREE.Vector3(...o.axis).normalize(), out = axis.clone().negate();
       const bear = seat.clone().addScaledVector(axis, o.washer === 'head' ? -tw : 0);     // bolt flange bearing face
@@ -361,10 +403,13 @@ export class FastenSequence {
       x.work = bear.clone().addScaledVector(out, K.bolt.flangeT);                         // socket mouth on the hex
       return x;
     });
-    // tool and pose for every bolt (checked against the scene)
-    const plan = S.plans && S.plans.get(S.planKey);                 // same mounting as before: same checked plan
+    // tool and pose for every bolt (checked against the scene); a plan checked before for the same mounting is reused
+    // only if it was made for the same bolts (positions and axes to 0.1 mm), else it is checked again
+    const sig = this.ops.map((x) => [...x.seat.toArray(), ...x.axis.toArray(), x.nutAt ? 1 : 0].map((v) => Math.round(v * 1e4)).join(',')).join(';');
+    let plan = S.plans && S.plans.get(S.planKey);
+    if (plan && plan.sig !== sig) { console.info('[hardware] checked plan out of date, checking again:', S.planKey); plan = null; }
     for (const x of this.ops) {
-      if (plan) Object.assign(x, plan.ops[x.i]); else this.chooseTool(x, toWorld);
+      if (plan) Object.assign(x, plan.ops[x.i]); else { yield* this.chooseToolSteps(x, toWorld); yield { id: this.id, phase: 'tool', i: x.i, n: this.ops.length }; }
       x.handTurns = x.tool === 'ratchet' ? 6 : 2;
     }
     if (plan) this.flags = plan.flags.slice();
@@ -417,9 +462,9 @@ export class FastenSequence {
     this.tEnd = t + FT.leave; this.duration = this.tEnd + FT.verify;
     if (plan) for (const x of this.ops) Object.assign(x, plan.paths[x.i]);
     else {
-      this.paths();
+      yield* this.pathSteps();
       if (S.plans) S.plans.set(S.planKey, {
-        ops: this.ops.map((x) => ({ tool: x.tool, roll: x.roll, run: x.run, side: x.side, drive: x.drive, checks: x.checks, trisN: x.trisN })),
+        sig, ops: this.ops.map((x) => ({ tool: x.tool, roll: x.roll, run: x.run, side: x.side, drive: x.drive, checks: x.checks, trisN: x.trisN })),
         paths: this.ops.map((x) => ({ path: x.path, A: x.A, qTool: x.qTool, leave: x.leave })), flags: this.flags.slice(),
       });
     }
@@ -448,10 +493,12 @@ export class FastenSequence {
    * Inside the demonstration machine nothing is modelled (its panels are solid blocks): on that side only the base is
    * an obstacle, and the panel is shown transparent while the tool works there.
    */
-  chooseTool(x, toWorld) {
-    const K = this.kit, sides = [{ side: 'head', work: x.work, out: x.out, af: K.bolt.afMm, obstacles: this.spec.obstacles }];
+  chooseTool(x, toWorld) { const it = this.chooseToolSteps(x, toWorld); while (!it.next().done) { /* next */ } }
+
+  *chooseToolSteps(x, toWorld) {
+    const K = this.kit, sides = [{ side: 'head', work: x.work, out: x.out, af: K.bolt.afMm, obstacles: this.obs(this.spec.obstacles) }];
     if (x.nutAt && (x.nutKind === 'machine' || x.nutKind === 'below')) {
-      sides.push({ side: 'nut', work: x.nutAt.clone(), out: x.axis.clone(), af: K.nut.afMm, obstacles: x.nutKind === 'machine' ? [this.parent] : this.spec.obstacles });
+      sides.push({ side: 'nut', work: x.nutAt.clone(), out: x.axis.clone(), af: K.nut.afMm, obstacles: this.obs(x.nutKind === 'machine' ? [this.parent] : this.spec.obstacles) });
     }
     const rolls = [0, 45, -45, 90, -90, 135, -135, 180].map((d) => THREE.MathUtils.degToRad(d));
     const tries = [];
@@ -459,6 +506,7 @@ export class FastenSequence {
       const w = d.work.clone().applyMatrix4(toWorld), n = d.out.clone().transformDirection(toWorld);
       const tris = trianglesNear(d.obstacles, w.clone().addScaledVector(n, 0.14), 0.36, { front: { p: w.clone().addScaledVector(n, -0.004), n }, cache: this.spec.cache });
       x.trisN = (x.trisN || 0) + tris.length / 9;
+      yield { id: this.id, phase: 'scene', i: x.i, n: this.ops.length };
       for (const id of ['drill', 'ratchet']) {
         const sl = K.slicesFor(id, d.af), run = id === 'drill' ? FT.runDrill : FT.runRatchet, sw = id === 'ratchet' ? THREE.MathUtils.degToRad(FT.strokeDeg / 2) : 0;
         const M = (roll, extra = 0, strokeRad = 0) => new THREE.Matrix4().multiplyMatrices(toWorld, new THREE.Matrix4().compose(d.work.clone().addScaledVector(d.out, extra), this.toolQuat(id, x, roll + strokeRad, d), new THREE.Vector3(1, 1, 1)));
@@ -469,9 +517,10 @@ export class FastenSequence {
           tries.push({ side: d.side, id, roll, hits });
           if (!hits) { x.tool = id; x.roll = roll; x.run = run; x.side = d.side; x.drive = { work: d.work, out: d.out, af: d.af, obstacles: d.obstacles }; x.checks = tries; return; }
         }
+        yield { id: this.id, phase: 'pose', i: x.i, n: this.ops.length };
       }
     }
-    x.tool = 'hand'; x.roll = 0; x.run = FT.runDrill; x.side = 'head'; x.drive = { work: x.work, out: x.out, af: K.bolt.afMm, obstacles: this.spec.obstacles }; x.checks = tries;
+    x.tool = 'hand'; x.roll = 0; x.run = FT.runDrill; x.side = 'head'; x.drive = { work: x.work, out: x.out, af: K.bolt.afMm, obstacles: this.obs(this.spec.obstacles) }; x.checks = tries;
     this.flags.push({ op: x.i, text: 'no tool access with the supplied drill or ratchet (checked in the CAD)' });
   }
 
@@ -522,8 +571,8 @@ export class FastenSequence {
   }
 
   /** Travel paths between bolts (parent frame), lifted out until the tool clears the scene. */
-  paths() {
-    const toWorld = this.parent.matrixWorld;
+  *pathSteps() {
+    const toWorld = this.toWorld || this.parent.matrixWorld;
     const engagedQ = (x) => this.toolQuat(x.tool === 'ratchet' ? 'ratchet' : 'drill', x, x.roll);
     const D = (x) => x.drive;
     let prev = null;
@@ -563,9 +612,11 @@ export class FastenSequence {
         r.hits = hits; r.from = !!from;
         if (!best || hits < best.hits) best = r;
         if (!hits) break;
+        yield { id: this.id, phase: 'route', i: x.i, n: this.ops.length };
       }
       x.path = best; if (best.hits) this.flags.push({ op: x.i, text: 'travel path touches the scene' });
       prev = x;
+      yield { id: this.id, phase: 'path', i: x.i, n: this.ops.length };
     }
     // a tool leaves after its last bolt before another tool (or none) takes over: out along the axis, fading
     this.ops.forEach((x, k) => {

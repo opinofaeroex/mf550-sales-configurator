@@ -24,7 +24,7 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); else if (m.text().startsWith('[hardware]')) console.log(`    (page) ${m.text()}`); });
   if (process.env.MF550_GLB) await page.route('https://opinofaeroex.github.io/**/*.glb', (r) => r.fulfill({ path: process.env.MF550_GLB, headers: { 'access-control-allow-origin': '*', 'content-type': 'model/gltf-binary' } }));
   await page.route('**/js/config/backend.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const BACKEND = Object.freeze({ url: '', anonKey: '', employeeDomain: 'aeroex.com' });" }));
   await page.goto(BASE + hash);
@@ -44,13 +44,13 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
       const L = await page.evaluate(() => {
         const R = (s) => document.querySelector(s).getBoundingClientRect(), v = R('#viewport');
         const fs = (s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize);
-        return { vw: Math.round(v.width), vh: Math.round(v.height), top: Math.round(R('#mount-top').height), left: Math.round(R('.side-left').width), car: Math.round(R('.carousel').height), header: Math.round(R('.topbar').height),
+        return { vw: Math.round(v.width), vh: Math.round(v.height), top: Math.round(R('#mount-top').height), left: Math.round(R('.side-left').width), car: document.querySelector('.carousel') ? Math.round(R('.carousel').height) : 0, header: Math.round(R('.topbar').height),
           body: fs('body'), panelTitle: fs('.panel-title'), opt: fs('.opt-item'), info: fs('.info-title'), card: fs('.mcard span'), btn: fs('#btn-install'),
           hint: /drag to rotate|scroll to zoom|right-drag to pan/i.test(document.body.innerText), hintEl: !!document.querySelector('.vp-hint'), u: document.documentElement.dataset.fit };
       });
       const [w0, h0] = V07[`${w}x${h}`], gain = (L.vw * L.vh) / (w0 * h0);
-      check(gain > 1.35 && L.top <= 60 && L.left <= 212 && L.car <= 72 && L.header <= 52,
-        `${w}×${h}: 3D view ${L.vw}×${L.vh} px (v0.7: ${w0}×${h0}, ${Math.round((gain - 1) * 100)} % larger); top cards ${L.top} px (v0.7 114), filtration panel ${L.left} px wide (v0.7 280), mounting strip ${L.car} px (v0.7 160), header ${L.header} px (v0.7 64)`);
+      check(gain > 1.35 && L.top <= 60 && L.left <= 212 && L.car === 0 && L.header <= 52,
+        `${w}×${h}: 3D view ${L.vw}×${L.vh} px (v0.7: ${w0}×${h0}, ${Math.round((gain - 1) * 100)} % larger); top cards ${L.top} px (v0.7 114), filtration panel ${L.left} px wide (v0.7 280), no bottom mounting strip (v0.7 160 px; removed in v0.9), header ${L.header} px (v0.7 64)`);
       if (w === 1920) {
         check(L.body === 13 && L.panelTitle <= 13 && L.opt === 13 && L.info <= 20 && L.card <= 13 && L.btn <= 13,
           `one type scale: body ${L.body} px, panel titles ${L.panelTitle}, options ${L.opt}, product title ${L.info}, cards ${L.card}, buttons ${L.btn} (v0.7: 14 / 16 / 16 / 28 / 13.5 / 14)`);
@@ -67,7 +67,7 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
     const { page, errors } = await openPage(browser, { width: 1600, height: 900 });
     const picks = [];
     for (const [i, m] of BASES.entries()) {
-      const sel = i % 3 === 0 ? `#mount-top [data-mounting="${m}"]` : i % 3 === 1 ? `#car-track [data-mounting="${m}"]` : `#vp-mounts [data-mounting="${m}"]`;
+      const sel = i % 2 === 0 ? `#mount-top [data-mounting="${m}"]` : `#vp-mounts [data-mounting="${m}"]`;   // v0.9: no bottom strip
       if (i % 3 === 2) await page.evaluate(() => app.expanded.set(true, { animate: false }));
       else await page.evaluate(() => { app.expanded.set(false, { animate: false }); });
       await page.evaluate((q) => document.querySelector(q).click(), sel);
@@ -83,7 +83,7 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
       }, m));
     }
     check(picks.every((p) => p.expanded && p.full && p.xbar && p.step === 'overview' && p.playing && p.inView && p.sel === p.m),
-      `each of the six bases, picked from the top cards, the bottom strip or the bar over the view, opens the full-window view with the configuration bar, the unit at work on the machine (filtration "in operation", playing) and the unit framed: ${picks.map((p) => `${p.m}${p.expanded && p.full && p.step === 'overview' && p.playing && p.inView ? '' : ` ✗ ${JSON.stringify(p)}`}`).join(', ')}`);
+      `each of the six bases, picked from the top cards or the bar over the view, opens the full-window view with the configuration bar, the unit at work on the machine (filtration "in operation", playing) and the unit framed: ${picks.map((p) => `${p.m}${p.expanded && p.full && p.step === 'overview' && p.playing && p.inView ? '' : ` ✗ ${JSON.stringify(p)}`}`).join(', ')}`);
     const bar = await page.evaluate(async () => {
       const a = app; document.querySelector('#x-hepa [data-value="h99"]').click(); await a.product.ready; await new Promise((r) => setTimeout(r, 400));
       const after = { hepa: a.store.view.selection.hepa, sim: a.filtration.sim.hepa, active: a.filtration.active, key: document.getElementById('x-key').textContent, sum: document.getElementById('sum-hepa').textContent };
@@ -115,7 +115,8 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
       a.expanded.set(false, { animate: false }); a.store.set({ mounting: 'standard', hepa: 'h95' }); await a.product.ready;
       const v = a.viewer, gl = v.renderer.getContext(), u = a.product.slots.product.object, b = new T.Box3().setFromObject(u), c = b.getCenter(new T.Vector3());
       const sample = () => {
-        v.render(); const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, n = 160, px = new Uint8Array(n * n * 4);
+        // 120 px square at the centre (v0.9: the taller view brings a rivet head to 80 px above the centre)
+        v.render(); const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, n = 120, px = new Uint8Array(n * n * 4);
         gl.readPixels(Math.floor(W / 2 - n / 2), Math.floor(H / 2 - n / 2), n, n, gl.RGBA, gl.UNSIGNED_BYTE, px);
         let s = 0, s2 = 0, k = 0; for (let i = 0; i < px.length; i += 4) { const l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; s += l; s2 += l * l; k++; }
         const mean = s / k; return { mean, sd: Math.sqrt(Math.max(0, s2 / k - mean * mean)) };
@@ -138,7 +139,7 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
       return { front, side, frame: !!frame, frameL: l, frameMetal: frame && frame.metalness, box1, box2, cites: steps.map((s) => s.cite || ''), names: steps.map((s) => s.sub) };
     });
     check(mat.front.sd < 8 && mat.side.sd < 8 && mat.front.mean > 120,
-      `close range (0.36 m) on the powder-coated panels: even surface, no speckle (luminance spread ${mat.front.sd.toFixed(1)} / ${mat.side.sd.toFixed(1)} of 255 over 160 × 160 px; v0.7 showed blotches: the procedural normal was scaled by the mesh's de-quantisation factor)`);
+      `close range (0.36 m) on the powder-coated panels: even surface, no speckle (luminance spread ${mat.front.sd.toFixed(1)} / ${mat.side.sd.toFixed(1)} of 255 over 120 × 120 px; v0.7 showed blotches: the procedural normal was scaled by the mesh's de-quantisation factor)`);
     check(mat.frame && mat.frameL > 0.5 && mat.frameMetal < 0.6, `HEPA filter (top filter, ex Fibre Bed) sides: light galvanised frame (luminance ${mat.frameL.toFixed(2)}, metalness ${mat.frameMetal}) instead of near-black on the black stage; geometry unchanged`);
     check(!/source|aeroex\.com/i.test(mat.box1 + mat.box2) && /Innovative Mechanical Element/.test(mat.box1) && /Demister Element/.test(mat.box2) && mat.cites.every((c) => !c) && mat.names.join() === 'Innovative Mechanical Element,Demister Element',
       `Filter Stage 1 and 2: name and description kept, no "Source: aeroex.com" line (hotspot panels and filtration steps; removed from the data)${/Innovative/.test(mat.box1) && /Demister/.test(mat.box2) ? '' : ' ' + JSON.stringify([mat.box1, mat.box2])}`);
@@ -147,13 +148,13 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
     const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     if (!ONLY || ONLY.includes('F')) {
     console.log('\n[F] fastening with the drill: six bases');
-    await page.evaluate(async () => { app.expanded.set(true, { animate: false }); await app.install.enter(); });
+    await page.evaluate(async () => { app.expanded.set(true, { animate: false }); await app.install.enter(); await app.install.hardwareReady; });
     const want = { standard: 4, pedestal: 8, 'offset-pedestal': 8, 'side-mount': 9, 'floor-stand': 4, 'machine-stand': 4 };
     const F = [];
     for (const m of BASES) {
       F.push(await page.evaluate(async (m) => {
         const a = app, T = a.THREE, I = a.install, Fm = await import('/js/install/Fastening.js');
-        a.store.set({ mounting: m }); await a.product.ready; const t0 = performance.now(); await I.relayout(); const ms = performance.now() - t0;
+        a.store.set({ mounting: m }); await a.product.ready; const t0 = performance.now(); await I.relayout(); await I.hardwareReady; const ms = performance.now() - t0;
         const B = I.hw.built, out = { m, ms: Math.round(ms), seqs: {} };
         if (!B) return { m, error: 'not built' };
         // no hardware of another mounting in the scene
@@ -189,6 +190,7 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
             const part = x.side === 'nut' ? x.nutG : x.boltG; part.updateMatrixWorld(true);
             const head = (x.side === 'nut' ? part.position.clone() : part.position.clone().addScaledVector(x.out, K.bolt.flangeT)).applyMatrix4(W);
             res.axis = Math.max(res.axis, THREE_angle(ty, want)); res.contact = Math.max(res.contact, wp.distanceTo(head));
+            if (wp.distanceTo(head) > 0.001) (res.bad = res.bad || []).push({ i: x.i, side: x.side, tool: x.tool, mm: +(wp.distanceTo(head) * 1000).toFixed(1), vis: part.visible, tTravel: +x.tTravel.toFixed(2), tDrive: +x.tDrive.toFixed(2), dur: +s.duration.toFixed(2), st });
             const p0 = part.position.clone(), q0 = part.quaternion.clone();
             I.t = t0s + tm + 0.15; I.apply({ camera: false });
             if (part.position.distanceTo(p0) > 1e-5 && part.quaternion.angleTo(q0) > 1e-3) res.moved++;
@@ -213,7 +215,7 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
       check(b.hits === 0 && u.hits === 0 && b.samples > 20 && u.samples > 20,
         `${f.m}: the tool never touches the machine, the base or the unit over the whole time line (${b.samples + u.samples} poses sampled every 0.1 s, triangle against tool boxes)`);
       check(b.axis < 1 && u.axis < 1 && b.contact < 0.001 && u.contact < 0.001 && b.moved === b.n - handN(b) && u.moved === u.n - handN(u),
-        `${f.m}: during every drive the socket sits on the bolt head (or the nut) on its axis (≤ ${Math.max(b.axis, u.axis).toFixed(2)}°, ${(Math.max(b.contact, u.contact) * 1000).toFixed(2)} mm) and the fastener turns and advances with it`);
+        `${f.m}: during every drive the socket sits on the bolt head (or the nut) on its axis (≤ ${Math.max(b.axis, u.axis).toFixed(2)}°, ${(Math.max(b.contact, u.contact) * 1000).toFixed(2)} mm) and the fastener turns and advances with it${Math.max(b.contact, u.contact) > 0.001 ? ' ' + JSON.stringify([b.bad, u.bad]) : ''}`);
       check(b.seated < 1e-4 && u.seated < 1e-4 && b.toolsGone && u.toolsGone,
         `${f.m}: at the end of the stage every bolt is seated (≤ ${(Math.max(b.seated, u.seated) * 1000).toFixed(3)} mm), the tool has left; tools: base ${drillN(b)}/${b.n} drill${b.tools.some((t) => t.endsWith('@nut')) ? ` (${b.tools.filter((t) => t.endsWith('@nut')).length} on the nuts inside the machine)` : ''}${handN(b) ? `, ${handN(b)} by hand (flagged)` : ''}; unit ${drillN(u)}/8 drill${handN(u) ? `, ${handN(u)} by hand (flagged: no room)` : ''}; build ${f.ms} ms`);
     }
@@ -224,7 +226,7 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
 
     console.log('\n[S] panel and 3D in step; play, pause, replay, stage selection');
     const S = await page.evaluate(async () => {
-      const a = app, I = a.install; a.store.set({ mounting: 'standard' }); await a.product.ready; await I.relayout();
+      const a = app, I = a.install; a.store.set({ mounting: 'standard' }); await a.product.ready; await I.relayout(); await I.hardwareReady;
       const s = I.hw.seq(3), x = s.ops[2], t0 = I.hw.start(3);
       I.pause(false); I.stage = 3; I.t = t0 + x.tDrive + x.driveDur * 0.5; I.autoCamera = true; I.apply(); I.emit();
       const row = (id) => document.querySelector(`#inst-hw-list [data-item="${id}"]`);

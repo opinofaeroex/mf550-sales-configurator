@@ -16,7 +16,7 @@ import { Tags } from './ui/tags.js';
 import { FiltrationView, filtrationPanel } from './ui/filtration.js';
 import { Hotspots, expandedView } from './ui/hotspots.js';
 
-export const VERSION = '0.8.0';   // compact layout, expanded view on base selection, drill fastening on all six bases, filtration in operation
+export const VERSION = '0.9.0';   // carbon filter CAD on the HEPA filter, installation restart on a base change, impeller, isometric installation view
 
 const $ = (id) => document.getElementById(id);
 const toast = makeToast();
@@ -28,10 +28,9 @@ const expanded = expandedView({ viewer });                     // one layout sta
 let stage = null;                                              // what a mounting pick does (set below)
 
 productPanel();
-// picking a mounting base (top cards, carousel, expanded bar) opens the large view with the unit working on the machine
+// picking a mounting base (top cards, or the bar over the large view) opens the large view with the unit working on the machine
 const pick = (id) => stage && stage.pickMounting(id);
 mountingSelector($('mount-top'), store, { variant: 'cards', onPick: pick });
-mountingSelector($('car-track'), store, { variant: 'carousel', onPick: pick });
 optionGroup($('opt-hepa'), store, 'hepa');
 optionGroup($('opt-carbon'), store, 'carbon');
 const refit = autoFit();                                        // scale the desktop layout to the window
@@ -53,12 +52,6 @@ $('btn-filter-view').addEventListener('click', (e) => {
   const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
   e.currentTarget.setAttribute('aria-pressed', String(on)); product.setFilterView(on);
 });
-const step = (d) => {
-  const ids = [...$('car-track').children].map((c) => c.dataset.mounting), i = ids.indexOf(store.view.selection.mounting);
-  store.set({ mounting: ids[(i + d + ids.length) % ids.length] });
-};
-$('car-prev').addEventListener('click', () => step(-1));
-$('car-next').addEventListener('click', () => step(1));
 
 // installation view (Phase 3): the configured unit on the demonstration CNC lathe
 const install = new InstallationView({ viewer, product, library, store });

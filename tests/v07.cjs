@@ -122,9 +122,9 @@ async function openPage(context, hash = '') {
       // HEPA option change while open: the path and the labels follow
       a.store.set({ hepa: 'h99' }); await a.product.ready; await wait(300);
       r.h99 = { top: s.parts.hepa.max.y, tag: f.tags.items.get('flt:hepa').title, step: f.steps.find((x) => x.id === 'hepa').title };
-      // carbon selected: said, never drawn
+      // carbon selected (v0.9: drawn on the HEPA filter, a step of its own, the air leaves through its canisters)
       a.store.set({ carbon: true }); await a.product.ready; await wait(300);
-      r.carbon = { note: document.getElementById('flt-carbon').textContent, hidden: document.getElementById('flt-carbon').hidden, slot: a.product.inspect().slots.carbon };
+      r.carbon = { note: document.getElementById('flt-carbon').textContent, hidden: document.getElementById('flt-carbon').hidden, slot: a.product.inspect().slots.carbon, steps: f.steps.map((x) => x.id).join(), zone: f.sim.nodes.some((n) => n.zone === 'carbon') };
       a.store.set({ hepa: 'h95', carbon: false }); await a.product.ready; await wait(300);
       return r;
     });
@@ -132,7 +132,7 @@ async function openPage(context, hash = '') {
     check(C.xray && C.section && C.off && C.hide, 'inside views: X-ray (translucent enclosure), Section (front half cut away) and back to solid; the particles can be hidden');
     check(Math.abs(C.h99.top - F.hepaTop95) > 0.09 && C.h99.tag === 'HEPA Filter 99%' && C.h99.step === 'HEPA Filter 99%',
       `follows the configuration: HEPA 99% — the air path now ends at the top of the 8 in filter (${(C.h99.top * 1000).toFixed(0)} vs ${(F.hepaTop95 * 1000).toFixed(0)} mm), labels renamed`);
-    check(!C.carbon.hidden && /not shown/.test(C.carbon.note) && C.carbon.slot === null, `Carbon Filter Unit selected: "${C.carbon.note}" — not drawn`);
+    check(C.carbon.hidden && C.carbon.slot === 'carbon-unit' && /hepa,carbon,outlet/.test(C.carbon.steps) && C.carbon.zone, `Carbon Filter Unit selected (v0.9): drawn on the HEPA filter, its own step after the HEPA filter (${C.carbon.steps}), the air path goes through its canisters`);
     const M = await page.evaluate(async () => {
       const a = app, f = a.filtration, s = f.sim;
       await f.open('machine'); f.pause(); for (let i = 0; i < 120; i++) f.advance(1 / 30);

@@ -85,7 +85,7 @@ export async function renderInstallationVideo({ library, mounting, width = 1280,
   encoder.configure(codec.config);
   try {
     await product.apply(view);
-    await inst.enter();
+    await inst.enter(); await inst.hardwareReady;                    // the fastening is checked before the frames
     tl = timeline(inst.state().durations); frames = Math.round(tl.duration * fps);   // stage 4 is longer with hardware
     viewer.moveId = (viewer.moveId || 0) + 1;                       // the camera is set per frame below
     const place = inst.state().place, caps = captions(mounting, place), m = mountingOf(mounting);
@@ -110,6 +110,7 @@ export async function renderInstallationVideo({ library, mounting, width = 1280,
       }
       inst.stage = stage; inst.t = t;
       inst.poseAt(stage, t);
+      product.setImpellerAngle(T * product.impellerRps * 2 * Math.PI);   // the impeller turns with the video's clock
       viewer.camera.position.copy(pose.position); viewer.controls.target.copy(pose.target); viewer.camera.lookAt(pose.target); viewer.camera.updateMatrixWorld();
       viewer.render();
       // ---- 2D composite: background, 3D, captions, progress, branding --------------------------------------------

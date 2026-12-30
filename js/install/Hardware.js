@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FastenerKit, FastenSequence } from './Fastening.js';
+import { FastenerKit, FastenSequence, freezeObstacles } from './Fastening.js';
 
 /**
  * Installation hardware of a mounting (data/hardware/<mounting>.json): the bolted joints and their fastening
@@ -46,15 +46,28 @@ export class HardwareAnimation {
    * Build both joints for the mounting on screen. The scene must be in its installed pose (InstallationView calls
    * this after putting it there): tool access and travel paths are checked against the machine, base and unit.
    * `seated` = { base0, unit0 }: base and unit positions of the product layout (the unit seated on the base).
+   * Asynchronous: the scene is captured synchronously (before this returns its promise), then the tool poses and
+   * paths are checked in short slices so the page stays responsive. Resolves to the built joints, or null when another
+   * build or a dispose() took over meanwhile.
    */
-  build(mounting, d, baseManifest, seated, fixings, { machine } = {}) {
-    const b = this.product.slots.base.object, u = this.product.slots.product.object;
-    if (this.built && this.built.mounting === mounting && this.built.base === b) return this.built;
+  build(mounting, d, baseManifest, seated, fixings, opts = {}) {
+    const b = this.product.slots.base.object;
+    if (this.built && this.built.mounting === mounting && this.built.base === b) return Promise.resolve(this.built);
+    if (this.building && this.building.mounting === mounting && this.building.base === b) return this.building.promise;   // already being checked
     this.dispose();
+    const job = { mounting, base: b };
+    job.promise = this.buildNow(mounting, d, baseManifest, seated, fixings, opts).finally(() => { if (this.building === job) this.building = null; });
+    this.building = job;
+    return job.promise;
+  }
+
+  async buildNow(mounting, d, baseManifest, seated, fixings, { machine, onProgress = null } = {}) {
+    const b = this.product.slots.base.object, u = this.product.slots.product.object;
+    const gen = this.gen;
     if (!d || !b || !u || !baseManifest || !seated || !seated.base0 || !seated.unit0 || !this.kit.bolt) return null;
     const K = this.kit, ops = Object.fromEntries(d.operations.map((o) => [o.id, o]));
     b.updateMatrixWorld(true);
-    const seqs = {}, cache = new Map();                      // world triangles of the scene, computed once for both joints
+    const specs = {}, cache = new Map();                     // world triangles of the scene, computed once for both joints
     // the unit's parts inside its body shell can never meet a tool outside it: left out of the collision checks
     const shell = u.getObjectByName('n2');
     if (shell) {
@@ -62,6 +75,9 @@ export class HardwareAnimation {
       const inner = new THREE.Box3().setFromObject(shell).expandByScalar(-0.004);
       u.traverse((m) => { if (m.isMesh && m !== shell && !shell.getObjectById(m.id)) m.userData.enclosed = inner.containsBox(new THREE.Box3().setFromObject(m)); });
     }
+    // the installed pose, captured now: the checks below run against this snapshot while the view shows any stage
+    const frozen = new Map([machine, b, u].filter(Boolean).map((r) => [r, freezeObstacles(r)]));
+    b.updateMatrixWorld(true); const toWorld = b.matrixWorld.clone();      // the base in that pose (the joints' parent)
     // ---- unit to tray: the bolt line through each clip-nut hole along its slot's axis; bearing on the flange's outer face
     {
       const rel = new THREE.Matrix4().compose(seated.unit0.clone().sub(seated.base0), u.quaternion, new THREE.Vector3(1, 1, 1));
@@ -76,11 +92,11 @@ export class HardwareAnimation {
       // sides in the order front (+z), right (+x), back (-z), left (-x)
       const order = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]].flatMap((n) => list.filter((x) => x.out.dot(new THREE.Vector3(...n)) > 0.9));
       const o = ops.unit;
-      seqs.unit = new FastenSequence(K, {
-        id: 'unit', title: o.title, parent: b, obstacles: [machine, b, u], cache, plans: this.plans, planKey: `${mounting}:unit`, centre: new THREE.Vector3(0, order[0].seat.y, 0),
+      specs.unit = {
+        id: 'unit', title: o.title, parent: b, obstacles: [machine, b, u], frozen, toWorld, cache, plans: this.plans, planKey: `${mounting}:unit`, centre: new THREE.Vector3(0, order[0].seat.y, 0),
         ops: order.map((x) => ({ seat: x.seat.toArray(), axis: x.out.clone().negate().toArray(), washer: o.washer, nut: 'clip' })),
         grid: { centre: new THREE.Vector3(0, order[0].seat.y + 0.1, half + 0.17), along: new THREE.Vector3(1, 0, 0), toward: new THREE.Vector3(0, 0, 1) },
-      });
+      };
     }
     // ---- base to machine / tray to stand top: holes measured in the kit CAD
     const H = K.holes.mountings[mounting], o = ops.base;
@@ -92,11 +108,21 @@ export class HardwareAnimation {
       pts.sort(wall ? (p, q) => (q.p.y - p.p.y) || (p.p.z - q.p.z) : (p, q) => Math.atan2(p.p.x - c.x, p.p.z - c.z) - Math.atan2(q.p.x - c.x, q.p.z - c.z));
       const bb = new THREE.Box3().setFromObject(b); const bmax = b.worldToLocal(bb.max.clone());
       const front = Math.max(bmax.z, ...pts.map((h) => h.p.z)) + 0.16;
-      seqs.base = new FastenSequence(K, {
-        id: 'base', title: o.title, parent: b, obstacles: [machine, b], cache, plans: this.plans, planKey: `${mounting}:base`, centre: c,
+      specs.base = {
+        id: 'base', title: o.title, parent: b, obstacles: [machine, b], frozen, toWorld, cache, plans: this.plans, planKey: `${mounting}:base`, centre: c,
         ops: pts.map((h) => ({ seat: h.bearing, axis: h.axis, contact: h.contact, grip: h.gripM, washer: o.washer, nut: o.nut })),
         grid: { centre: new THREE.Vector3(c.x, (wall ? Math.max(...pts.map((h) => h.p.y)) : c.y) + 0.06, front), along: new THREE.Vector3(1, 0, 0), toward: new THREE.Vector3(0, 0, 1) },
-      });
+      };
+    }
+    // check both joints (base first: it is installed first), in slices
+    const signal = { get aborted() { return gen !== this.owner.gen; }, owner: this };
+    const seqs = {}, n = Object.values(specs).reduce((a, sp) => a + sp.ops.length, 0); let before = 0;
+    for (const id of ['base', 'unit']) {
+      if (!specs[id]) continue;
+      const k0 = before;                                             // progress: half a bolt for its tool, half for its path
+      seqs[id] = await FastenSequence.create(K, specs[id], { signal, onProgress: onProgress && ((p) => onProgress({ joint: id, done: k0 + p.i + (p.phase === 'path' ? 1 : 0.5), n })) });
+      before += specs[id].ops.length;
+      if (gen !== this.gen || !seqs[id]) { for (const q of Object.values(seqs)) if (q) q.dispose(); return null; }
     }
     // the unit's clip nuts (highlighted while the unit bolts go in)
     const F = K.fasteners, nuts = [];
@@ -201,6 +227,7 @@ export class HardwareAnimation {
   hide() { const B = this.built; if (!B) return; for (const s of Object.values(B.seqs)) if (s) s.hide(); this.highlightNuts(0); }
 
   dispose() {
+    this.gen = (this.gen || 0) + 1; this.building = null;            // a build still being checked stops
     const B = this.built; if (!B) return;
     for (const s of Object.values(B.seqs)) if (s) s.dispose();
     this.highlightNuts(0);

@@ -5,7 +5,7 @@
  *   MF550_GLB=/path/to/MF-550-210-B_GROUPED_ASSEMBLY.glb npm test    # use a local copy of the Mist-Fit 550 model
  *
  * Covers: the catalog (24 configurations, keys), every configuration through the real controls (summary, key, both
- * mounting selectors, address, 3D scene slots, no duplicates, no reload, camera kept), carousel arrows, keyboard,
+ * mounting selectors, address, 3D scene slots, no duplicates, no reload, camera kept), one top selector (no bottom strip), keyboard,
  * reset, opening by address, pending-model labelling, later-phase actions disabled; the six base models (kits, floor
  * contact, the unit seated in the tray, its 8 clip-nut holes in the tray's flange slots, nothing through the flanges,
  * stand joints); layouts at eight window sizes, the desktop ones fitted to one screen by the UI scale.
@@ -69,7 +69,7 @@ async function openPage(browser, viewport, hash = '') {
         filterMoves += a.viewer.moves - m1;
         const key = a.catalog.configKey(cfg), view = a.catalog.resolve(cfg), sc = a.product.inspect();
         const top = [...document.querySelectorAll('#mount-top [aria-checked="true"]')].map((b) => b.dataset.mounting);
-        const car = [...document.querySelectorAll('#car-track [aria-checked="true"]')].map((b) => b.dataset.mounting);
+        const car = [...document.querySelectorAll('#vp-mounts [aria-checked="true"]')].map((b) => b.dataset.mounting);   // the bar over the large view
         out.push({ key, ok: a.store.key === key && $('#sum-key').textContent === key && location.hash === `#/configure/${key}`
           && $('#sum-mounting').firstChild.textContent === view.labels.mounting && $('#sum-kits').textContent === view.labels.kits && $('#sum-hepa').textContent === view.labels.hepa.replace('HEPA ', '') && $('#sum-carbon').textContent === view.labels.carbon
           && top.join() === cfg.mounting && car.join() === cfg.mounting
@@ -87,8 +87,8 @@ async function openPage(browser, viewport, hash = '') {
     check(r.out.length === 24 && okAll === 24,
       `every one of the 24 configurations set through the top cards and the HEPA / carbon radios: summary, configuration ID, address, both mounting selectors and the radios all show it (${okAll}/24)${okAll < 24 ? ' — failing: ' + r.out.filter((x) => !x.ok).map((x) => x.key).join(', ') : ''}`);
     check(r.out.every((x) => x.pendingShown), 'what is not drawn yet (Carbon Filter Unit: mounting position to be confirmed) is named in the summary and over the 3D view for every configuration (no stand-in geometry, no invented position)');
-    check(r.firstLoads === 7 && r.reloads === 0 && r.filterMoves === 0 && r.mountMoves === 5,
-      `3D scene: one object per slot, no duplicates after ${r.changes} changes; each base and HEPA filter model loaded once (${r.firstLoads} new, ${r.reloads} reloads on revisits); a filter change never moves the camera, a mounting change re-frames once (${r.mountMoves}× for 5 changes)`);
+    check(r.firstLoads === 8 && r.reloads === 0 && r.filterMoves === 0 && r.mountMoves === 5,
+      `3D scene: one object per slot, no duplicates after ${r.changes} changes; each base, HEPA filter and (v0.9) carbon unit model loaded once (${r.firstLoads} new: 5 bases, 2 filters, the carbon unit; ${r.reloads} reloads on revisits); a filter change never moves the camera, a mounting change re-frames once (${r.mountMoves}× for 5 changes)`);
 
     console.log('\n[2b] base models: the unit seated on each base');
     const fit = await page.evaluate(async () => {
@@ -166,8 +166,8 @@ async function openPage(browser, viewport, hash = '') {
     check(!hp.i95.ownVisible && !hp.i99.ownVisible && hp.i95.shownOwn === 0 && hp.i99.shownOwn === 0 && hp.i95.inUnit && hp.i99.inUnit && hp.loads <= 1 && hp.hl === 1 && hp.notes[0].includes('4 in deep') && hp.notes[1].includes('8 in deep') && hp.pend0 === 0,
       `one HEPA filter in the unit at any time (the unit CAD's own filter is hidden; the filter moves and hides with the unit); switching back and forth loads each model once (${hp.loads} new load), highlights the new filter and the options say "4 in deep" / "8 in deep"`);
     check(hp.xray > 100 && hp.solid >= 3 && hp.back === 0, `filter view: the unit shell turns translucent (${hp.xray} parts), the HEPA filter stays solid (${hp.solid} parts); switching it off restores every material`);
-    check(hp.carbon.pend === 'carbon-unit' && hp.carbon.slot === null && /mounting position to be confirmed by AEROEX/.test(hp.carbon.badge) && /mounting position to be confirmed by AEROEX/.test(hp.carbon.sum) && /Mounting position to be confirmed/.test(hp.carbon.note),
-      'Carbon Filter Unit "Yes": model received, but where it mounts on the unit is not known yet — said in the option, the summary and over the 3D view; nothing drawn on the unit');
+    check(hp.carbon.pend === '' && hp.carbon.slot === 'carbon-unit' && !hp.carbon.badge && !hp.carbon.sum && /on the HEPA filter · shown in 3D/.test(hp.carbon.note),
+      `Carbon Filter Unit "Yes" (v0.9): its CAD model (M05SAF-0218-XB) is drawn on the unit, the option says "${hp.carbon.note}", nothing listed as pending (position checks: tests/v09.cjs)`);
 
     console.log('\n[5] installation view (demonstration machine)');
     await page.click('#btn-install');
@@ -353,11 +353,10 @@ async function openPage(browser, viewport, hash = '') {
     console.log('\n[3] selectors, keyboard, reset, address');
     const s = await page.evaluate(async () => {
       const a = app, $ = (q) => document.querySelector(q), out = {};
-      $('#car-track [data-mounting="floor-stand"]').click();
+      // v0.9: the bottom strip is gone; the top cards are the selector (the bar over the large view is the same store)
+      out.noStrip = !$('.carousel') && !$('#car-track') && !$('#car-prev') && !$('#car-next') && !/Standard Base[\s\S]*Pedestal Stand/.test(document.querySelector('.config').innerText);
+      $('#vp-mounts [data-mounting="floor-stand"]').click();
       out.carToTop = $('#mount-top [aria-checked="true"]').dataset.mounting === 'floor-stand' && a.store.view.selection.mounting === 'floor-stand';
-      $('#car-next').click(); out.next = a.store.view.selection.mounting;
-      $('#car-next').click(); out.wrap = a.store.view.selection.mounting;
-      $('#car-prev').click(); out.prev = a.store.view.selection.mounting;
       const t = $('#mount-top [data-mounting="pedestal"]'); t.click(); t.focus();
       t.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
       out.key = a.store.view.selection.mounting; out.focus = document.activeElement.dataset.mounting;
@@ -367,8 +366,8 @@ async function openPage(browser, viewport, hash = '') {
         && B('btn-send-video').disabled && /being revised/i.test(B('btn-send-video').title) && !B('btn-install').disabled && !B('btn-ar').disabled;
       return out;
     });
-    check(s.carToTop && s.next === 'machine-stand' && s.wrap === 'standard' && s.prev === 'machine-stand',
-      'the bottom carousel and the top cards are one selection: a carousel card selects the top card too; the arrows step through the six mountings and wrap around');
+    check(s.noStrip && s.carToTop,
+      'one mounting selector at the top: the bottom strip (Standard Base, Pedestal Stand, …) is removed; the bar over the large view and the top cards are one selection');
     check(s.key === 'offset-pedestal' && s.focus === 'offset-pedestal' && s.reset === 'MF550-STD-H95-C0' && s.disabled,
       'arrow keys move the mounting selection (radio group); Reset Configuration returns to MF550-STD-H95-C0; without the backend, Save / Quote / Saved are disabled and say why; SEND VIDEO is disabled while the installation videos are revised (says so); installation and AR are available');
     check(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors.slice(0, 3)) : ''}`);
@@ -389,19 +388,19 @@ async function openPage(browser, viewport, hash = '') {
       const L = await p.evaluate(() => {
         const R = (s) => document.querySelector(s).getBoundingClientRect();
         const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-        const parts = ['#mount-top', '.side-left', '#viewport', '.side-right', '.carousel'].map(R);
+        const parts = ['#mount-top', '.side-left', '#viewport', '.side-right'].map(R);
         let overlaps = 0; for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (hit(parts[i], parts[j])) overlaps++;
-        const v = R('#viewport'), cards = [...document.querySelectorAll('#mount-top .mcard')].length, c6 = [...document.querySelectorAll('#car-track .ccard')].length;
+        const v = R('#viewport'), cards = [...document.querySelectorAll('#mount-top .mcard')].length, c6 = [...document.querySelectorAll('#vp-mounts .mcard')].length;
         const fits = document.documentElement.scrollHeight <= innerHeight + 1;
         const vis = (s) => { const r = R(s); return r.bottom <= innerHeight + 1 && r.top >= 0; };
-        const allVisible = ['#panel-carbon', '.carousel', '#btn-save', '#btn-quote', '#sum-key'].every(vis);
+        const allVisible = ['#panel-carbon', '#viewport', '#btn-save', '#btn-quote', '#sum-key'].every(vis);
         const mt = document.getElementById('mount-top'), topFits = mt.scrollHeight <= mt.clientHeight && mt.scrollWidth <= mt.clientWidth + 1;
         return { overlaps, allVisible, topFits, u: document.documentElement.dataset.fit, hscroll: document.documentElement.scrollWidth > innerWidth + 1, vw: Math.round(v.width), vh: Math.round(v.height), cards, c6, fits,
           canvas: document.querySelector('#viewport canvas').getBoundingClientRect().height - v.height };
       });
       const desktop = w >= 1181;
       check(L.overlaps === 0 && !L.hscroll && L.cards === 6 && L.c6 === 6 && L.vh >= (desktop ? 230 : 320) && Math.abs(L.canvas) < 1 && (!desktop || (L.fits && L.allVisible && L.topFits)) && e.length === 0,
-        `${label} ${w}×${h}: no overlapping panels, no sideways page scroll, all six mounting cards in both selectors${desktop ? ' (top row without a scrollbar)' : ''}, 3D view ${L.vw}×${L.vh} px${desktop ? `, everything on one screen incl. the carousel and all actions (UI scale ${L.u})` : ', the page scrolls (one column)'}`);
+        `${label} ${w}×${h}: no overlapping panels, no sideways page scroll, all six mounting cards in both selectors${desktop ? ' (top row without a scrollbar)' : ''}, 3D view ${L.vw}×${L.vh} px${desktop ? `, everything on one screen incl. the 3D view and all actions (UI scale ${L.u})` : ', the page scrolls (one column)'}`);
       await p.close();
     }
   } finally {

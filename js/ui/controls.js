@@ -8,7 +8,7 @@ const ICONS = {
 };
 
 /**
- * A mounting selector bound to the store — used twice (the top cards and the bottom carousel). Both are views of the
+ * A mounting selector bound to the store — the top cards, and the same cards in the bar over the large view. Both are views of the
  * SAME store value: selecting in one updates the other through the store, never directly.
  */
 export function mountingSelector(el, store, { variant, onPick = null }) {
@@ -71,6 +71,8 @@ export function optionGroup(el, store, field) {
     const st = o.asset && ASSETS[o.asset].status;
     if (field === 'hepa' && st === 'available') {
       const n = document.createElement('small'); n.className = 'opt-note is-ok'; n.textContent = `${o.size.replace(/^.* × /, '')} deep · shown in 3D`; text.append(n);
+    } else if (field === 'carbon' && st === 'available') {
+      const n = document.createElement('small'); n.className = 'opt-note is-ok'; n.textContent = 'on the HEPA filter · shown in 3D'; text.append(n);
     } else if (st === 'position-pending') {
       const n = document.createElement('small'); n.className = 'opt-note'; n.textContent = 'Mounting position to be confirmed'; text.append(n);
     } else if (st && st !== 'available') {

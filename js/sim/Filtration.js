@@ -49,6 +49,24 @@ export function localBox(unit, names) {
   return box;
 }
 
+/**
+ * The carbon canisters (one merged mesh): their common box, centre (x, z), and per quadrant the canister's centre
+ * offset (index: +x = 1, +z = 2) and radius, from the mesh vertices (unit-local frame).
+ */
+function canisterSections(unit, name) {
+  const o = unit.getObjectByName(name); if (!o) return null;
+  unit.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(unit.matrixWorld).invert(), v = new THREE.Vector3(), all = new THREE.Box3();
+  const pts = [];
+  o.traverse((m) => { if (m.isMesh) { const M = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld), pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(M); all.expandByPoint(v); pts.push(v.x, v.y, v.z); } } });
+  if (all.isEmpty()) return null;
+  const cx = (all.min.x + all.max.x) / 2, cz = (all.min.z + all.max.z) / 2, q = [0, 1, 2, 3].map(() => new THREE.Box3());
+  for (let i = 0; i < pts.length; i += 3) q[(pts[i] >= cx ? 1 : 0) + (pts[i + 2] >= cz ? 2 : 0)].expandByPoint(v.set(pts[i], pts[i + 1], pts[i + 2]));
+  const cs = q.map((b) => [(b.min.x + b.max.x) / 2 - cx, (b.min.z + b.max.z) / 2 - cz]);
+  const r = Math.min(...q.map((b) => Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2));
+  return { box: all, c: [cx, cz], cs, r };
+}
+
 /** Smallest radius of the bellmouth at its throat (vertices in its top 15 %), measured from the CAD mesh. */
 function throatRadius(unit, name, axis) {
   const o = unit.getObjectByName(name); if (!o) return null;
@@ -90,6 +108,8 @@ export class Filtration {
     const rect = (b, m = 0.006) => ({ type: 'rect', hx: (b.max.x - b.min.x) / 2 - m, hz: (b.max.z - b.min.z) / 2 - m });
     const inner = { type: 'rect', hx: (body.max.x - body.min.x) / 2 - 0.02, hz: (body.max.z - body.min.z) / 2 - 0.02 };
     const seatXZ = [ASSETS_SEAT[0], ASSETS_SEAT[1]];
+    // the air turns with the impeller (its sense measured on the blades, ProductScene): + = from unit +X towards +Z
+    const spin = this.product.impeller ? -this.product.impeller.sense : 1;
     const yBot = body.min.y, inletR = 0.045;
     const nodes = [
       { y: yBot - 0.004, c: seatXZ, sec: { type: 'circle', r: inletR }, zone: 'inlet' },
@@ -102,17 +122,33 @@ export class Filtration {
       { y: (s2.max.y + bell.min.y) / 2, c: c(s2), sec: rect(s2, 0.02), zone: 'plenum' },
       { y: bell.min.y, c: [axis.x, axis.y], sec: { type: 'circle', r: rImp * 0.92 }, zone: 'bellmouth' },
       { y: bell.max.y, c: [axis.x, axis.y], sec: { type: 'circle', r: rThroat }, zone: 'bellmouth' },
-      { y: bell.max.y + 0.02, c: [axis.x, axis.y], sec: { type: 'annulus', r0: rThroat * 0.5, r1: rImp * 0.6 }, zone: 'impeller', swirl: 1 },
-      { y: imp.max.y - 0.07, c: [axis.x, axis.y], sec: { type: 'annulus', r0: rImp * 0.75, r1: rImp * 1.02 }, zone: 'impeller', swirl: 1 },
-      { y: fb.min.y - 0.005, c: [axis.x, axis.y], sec: { type: 'annulus', r0: rImp * 0.8, r1: Math.min(inner.hx, inner.hz) }, zone: 'impeller', swirl: 0.4 },
+      { y: bell.max.y + 0.02, c: [axis.x, axis.y], sec: { type: 'annulus', r0: rThroat * 0.5, r1: rImp * 0.6 }, zone: 'impeller', swirl: spin },
+      { y: imp.max.y - 0.07, c: [axis.x, axis.y], sec: { type: 'annulus', r0: rImp * 0.75, r1: rImp * 1.02 }, zone: 'impeller', swirl: spin },
+      { y: fb.min.y - 0.005, c: [axis.x, axis.y], sec: { type: 'annulus', r0: rImp * 0.8, r1: Math.min(inner.hx, inner.hz) }, zone: 'impeller', swirl: 0.4 * spin },
       { y: fb.max.y - 0.004, c: c(hepa), sec: rect(hepa, 0.02), zone: 'base' },
       { y: hepa.min.y + 0.004, c: c(hepa), sec: rect(hepa, 0.02), zone: 'hepa', stage: 'hepa', thick: hepa.max.y - hepa.min.y - 0.008 },
       { y: hepa.max.y, c: c(hepa), sec: rect(hepa, 0.02), zone: 'hepa' },
-      { y: hepa.max.y + 0.05, c: c(hepa), sec: rect(hepa, 0.01), zone: 'outlet' },
-      { y: hepa.max.y + 0.34, c: c(hepa), sec: { type: 'rect', hx: (hepa.max.x - hepa.min.x) * 0.75, hz: (hepa.max.z - hepa.min.z) * 0.75 }, zone: 'outlet', end: 1 },
     ];
+    // Carbon Filter Unit (option, on the HEPA filter): up through its four canisters (measured from its mesh), then out
+    // at their tops. It takes nothing out of the illustration: no capture is claimed for it.
+    const can = this.product.slots.carbon.object ? canisterSections(u, 'canisters') : null;
+    if (can) {
+      const K = can.box, q = (k) => ({ type: 'quad', cs: can.cs, r: can.r * k });
+      nodes.push(
+        { y: hepa.max.y + 0.012, c: c(hepa), sec: rect(hepa, 0.02), zone: 'carbon' },
+        { y: K.min.y + 0.01, c: can.c, sec: q(0.8), zone: 'carbon' },
+        { y: K.max.y - 0.01, c: can.c, sec: q(0.8), zone: 'carbon' },
+        { y: K.max.y + 0.06, c: can.c, sec: q(0.95), zone: 'outlet' },
+        { y: K.max.y + 0.34, c: can.c, sec: { type: 'rect', hx: (K.max.x - K.min.x) * 0.75, hz: (K.max.z - K.min.z) * 0.75 }, zone: 'outlet', end: 1 },
+      );
+    } else {
+      nodes.push(
+        { y: hepa.max.y + 0.05, c: c(hepa), sec: rect(hepa, 0.01), zone: 'outlet' },
+        { y: hepa.max.y + 0.34, c: c(hepa), sec: { type: 'rect', hx: (hepa.max.x - hepa.min.x) * 0.75, hz: (hepa.max.z - hepa.min.z) * 0.75 }, zone: 'outlet', end: 1 },
+      );
+    }
     this.unitNodes = nodes;
-    this.parts = { s1, s2, imp, fb, hepa, body, axis, rThroat };
+    this.parts = { s1, s2, imp, fb, hepa, body, axis, rThroat, carbon: can && can.box };
     return nodes;
   }
 
@@ -396,11 +432,12 @@ export class Filtration {
     const mid = (b) => [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2];
     const out = {
       stage1: at(...mid(P.s1)), stage2: at(...mid(P.s2)), impeller: at(P.axis.x, (P.imp.min.y + P.imp.max.y) / 2, P.axis.y),
-      hepa: at(...mid(P.hepa)), outlet: at((P.hepa.min.x + P.hepa.max.x) / 2, P.hepa.max.y + 0.12, (P.hepa.min.z + P.hepa.max.z) / 2),
+      hepa: at(...mid(P.hepa)), outlet: P.carbon ? at((P.carbon.min.x + P.carbon.max.x) / 2, P.carbon.max.y + 0.12, (P.carbon.min.z + P.carbon.max.z) / 2) : at((P.hepa.min.x + P.hepa.max.x) / 2, P.hepa.max.y + 0.12, (P.hepa.min.z + P.hepa.max.z) / 2),
       inlet: at(ASSETS_SEAT[0], P.body.min.y + 0.02, ASSETS_SEAT[1]),
     };
     if (this.machinePath) out.source = this.machinePath[1].p.clone();
-    out.boxes = { stage1: P.s1, stage2: P.s2, impeller: P.imp, hepa: P.hepa, body: P.body };
+    if (P.carbon) out.carbon = at(...mid(P.carbon));
+    out.boxes = { stage1: P.s1, stage2: P.s2, impeller: P.imp, hepa: P.hepa, body: P.body, carbon: P.carbon || null };
     return out;
   }
 
@@ -413,6 +450,7 @@ export function setUnitSeat(xz) { ASSETS_SEAT = xz; }
 
 function areaOf(sec) {
   if (sec.type === 'rect') return 4 * sec.hx * sec.hz;
+  if (sec.type === 'quad') return 4 * Math.PI * sec.r * sec.r;
   if (sec.type === 'circle') return Math.PI * sec.r * sec.r;
   return Math.PI * (sec.r1 * sec.r1 - sec.r0 * sec.r0);
 }
@@ -420,6 +458,11 @@ function areaOf(sec) {
 /** Offset (along e1, e2) of a particle with square coordinates (a, b) and swirl angle th in a section. */
 function offset(sec, a, b, th) {
   if (sec.type === 'rect') return [a * sec.hx, b * sec.hz];
+  if (sec.type === 'quad') {                                        // four circles (the carbon canisters): a particle keeps
+    const [cx, cz] = sec.cs[(a >= 0 ? 1 : 0) + (b >= 0 ? 2 : 0)];   // its quadrant, inside that canister's circle
+    const [ox, oz] = offset({ type: 'circle', r: sec.r }, Math.abs(a) * 2 - 1, Math.abs(b) * 2 - 1, th);
+    return [cx + ox, cz + oz];
+  }
   // square -> disc (concentric mapping), then the swirl angle
   let r, phi;
   if (Math.abs(a) > Math.abs(b)) { r = a; phi = (Math.PI / 4) * (b / (a || 1e-9)); } else { r = b; phi = Math.PI / 2 - (Math.PI / 4) * (a / (b || 1e-9)); }

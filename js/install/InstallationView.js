@@ -69,7 +69,7 @@ export class InstallationView {
       machine: this.data && this.data.machine, note: this.data && this.data.note,
       playing: this.playing, sequence: this.sequence, autoCamera: this.autoCamera, exploded: this.exploded,
       finished: this.t >= this.durOf(this.stage), progress: (before + this.t) / this.total(), durations: STAGES.map((_, i) => this.durOf(i)),
-      hardware: { mounting: m.id, data: hwd, state: this.hwState, items: hwd ? this.hw.items() : [] },
+      hardware: { mounting: m.id, data: hwd, state: this.hwState, items: hwd ? this.hw.items() : [], status: this.hwStatus && this.hwStatus.mounting === m.id ? this.hwStatus : { mounting: m.id, phase: 'loading' } },
     };
   }
 
@@ -82,20 +82,57 @@ export class InstallationView {
 
   total() { let t = 0; for (let i = 0; i < STAGES.length; i++) t += this.durOf(i); return t; }
 
-  /** Hardware data and base manifest of the mounting on screen, and the bolts built for it. */
-  async prepareHardware() {
-    const m = this.store.view.selection.mounting, d = await this.hw.load(m);
+  /**
+   * Hardware data and base manifest of the mounting on screen, and the bolts built for it. The status (loading,
+   * checking the tool access, ready, error, none) is in state().hardware.status for the panel. Resolves when the
+   * hardware is ready (or failed); the view is usable meanwhile (`this.hardwareReady` is the same promise).
+   */
+  prepareHardware() {
+    const p = this.hardwareReady = this.buildHardware().catch((e) => {
+      console.error('[hardware]', e);
+      this.hwStatus = { mounting: this.store.view.selection.mounting, phase: 'error', reason: 'The fastening animation could not be prepared.' };
+      this.emit();
+    });
+    return p;
+  }
+
+  async buildHardware() {
+    const m = this.store.view.selection.mounting, setStatus = (phase, extra = {}) => { this.hwStatus = { mounting: m, phase, ...extra }; };
+    if (!(this.hw.built && this.hw.built.mounting === m && this.hw.built.base === this.product.slots.base.object)) { setStatus('loading'); this.emit(); }
+    const d = await this.hw.load(m);
     this.hwData = d ? { ...d, mounting: m } : null;
-    if (!d) { this.hw.dispose(); return; }
+    if (m !== this.store.view.selection.mounting) return;
+    if (!d) { this.hw.dispose(); setStatus('none'); this.emit(); return; }
     const a = ASSETS[mountingOf(m).asset];
     if (!this.manifests.has(m)) this.manifests.set(m, fetch(this.resolveUrl(a.manifest)).then((r) => (r.ok ? r.json() : null)).catch(() => null));
-    const [man] = await Promise.all([this.manifests.get(m), this.hw.prepareKit().catch((e) => { console.error('[hardware]', e); return null; })]);
+    await this.product.ready;
+    const [man, kitErr] = await Promise.all([this.manifests.get(m), this.hw.prepareKit().then(() => null, (e) => e)]);
     if (m !== this.store.view.selection.mounting || !this.active) return;
-    if (this.hw.built && this.hw.built.mounting === m && this.hw.built.base === this.product.slots.base.object) return;
-    // tool access and paths are checked in the installed pose: put the scene there first (no hardware yet)
-    this.hw.dispose();
-    this.poseAt(STAGES.length - 1, 1e9); this.machine.updateMatrixWorld(true);
-    this.hw.build(m, d, man, { base0: this.base0, unit0: this.unit0 }, ASSETS.mf550.frame.fixings, { machine: this.machine });
+    if (kitErr || !this.hw.kit.bolt || !man) {
+      // a model or data file did not load (e.g. a deployment without the tool models): say so, never "loading" forever
+      if (kitErr) console.error('[hardware]', kitErr);
+      setStatus('error', { reason: kitErr ? `A fastening model could not be loaded (${String(kitErr.message || kitErr).slice(0, 120)}).` : 'The base data could not be loaded.' });
+      this.emit(); return;
+    }
+    const base = this.product.slots.base.object;
+    if (this.hw.built && this.hw.built.mounting === m && this.hw.built.base === base) { setStatus('ready'); this.emit(); return; }
+    const wasEnd = this.t >= this.durOf(this.stage) - 1e-6;
+    let job;
+    if (this.hw.building && this.hw.building.mounting === m && this.hw.building.base === base) job = this.hw.building.promise;   // already being checked
+    else {
+      // tool access and paths are checked in the installed pose: the scene is captured there, then shown as before
+      this.poseAt(STAGES.length - 1, 1e9); this.machine.updateMatrixWorld(true);
+      setStatus('checking', { done: 0, n: 0 });
+      job = this.hw.build(m, d, man, { base0: this.base0, unit0: this.unit0 }, ASSETS.mf550.frame.fixings, {
+        machine: this.machine, onProgress: (p) => { if (this.store.view.selection.mounting === m) { this.hwStatus = { mounting: m, phase: 'checking', done: p.done, n: p.n }; this.emitThrottled(); } },
+      });
+      this.apply({ camera: false });
+    }
+    const B = await job;
+    if (!B || m !== this.store.view.selection.mounting || !this.active) return;
+    setStatus('ready');
+    if (wasEnd) this.t = this.durOf(this.stage);                      // the end of a stage stays its end (stages 3, 4 grew)
+    this.apply({ camera: false }); this.emit();
   }
 
   async load() {
@@ -146,14 +183,17 @@ export class InstallationView {
     this.product.onLayout = () => { this.capture(); this.apply(); };
     await this.product.ready;
     this.capture();
-    await this.prepareHardware();
     this.machine.updateMatrixWorld(true);
     this.viewer.fitStage(new THREE.Box3().setFromObject(this.machine));   // light and shadows sized for the machine
     for (const r of this.viewer.stage.children) if (r.name === 'stage-ring') r.visible = false;
+    // the complete installation first: machine, base and unit together, centred in the isometric view (a smooth move);
+    // Play then runs the installation from stage 1
+    this.shownMounting = this.store.view.selection.mounting;
     this.stage = STAGES.length - 1; this.t = this.durOf(this.stage); this.sequence = false; this.playing = false;
     this.from = this.cameraNow();
     this.apply({ camera: false });
     this.focus(true);
+    this.prepareHardware();                                           // checked in the background (status in the panel)
     this.emit();
   }
 
@@ -161,6 +201,7 @@ export class InstallationView {
     this.pause(false); this.setMachineXray(0);
     this.active = false; this.product.installMode = false; this.product.onLayout = null;
     this.machine.removeFromParent(); this.ring.removeFromParent(); this.hw.dispose(); this.hwState = null;
+    this.held = false; this.pendingRestart = false; this.shownMounting = undefined;
     if (this.tags) this.tags.clear('hw:');
     for (const r of this.viewer.stage.children) if (r.name === 'stage-ring') r.visible = true;
     const root = this.product.root; root.position.set(0, 0, 0); root.visible = true;
@@ -170,10 +211,14 @@ export class InstallationView {
     this.emit();
   }
 
-  /** The base and unit positions ProductScene gave them (the stage offsets are added to these). */
+  /**
+   * The base and unit positions ProductScene's layout gave them (the stage offsets are added to these). Read from the
+   * layout, not from the objects: those may be posed at a stage (a unit half-way down would give wrong bolt seats).
+   */
   capture() {
-    const b = this.product.slots.base.object, u = this.product.slots.product.object;
-    this.base0 = b ? b.position.clone() : null; this.unit0 = u ? u.position.clone() : null;
+    const b = this.product.slots.base.object, u = this.product.slots.product.object, L = this.product.layoutPos;
+    this.base0 = b ? (L && L.baseObj === b ? L.base.clone() : b.position.clone()) : null;
+    this.unit0 = u ? (L && L.unitObj === u ? L.unit.clone() : u.position.clone()) : null;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -277,13 +322,10 @@ export class InstallationView {
     const d = this.state().place; if (!d) return this.cameraNow();
     const side = d.opening.surface.startsWith('left') || d.surface === 'floor' ? -1 : 1;
     if (stage === 0 || stage === 4) {
-      const box = new THREE.Box3(); this.machine.updateMatrixWorld(true); box.setFromObject(this.machine);
-      if (stage === 4) for (const o of [this.product.slots.base.object, this.product.slots.product.object]) if (o && o.visible) box.expandByObject(o);
-      const target = box.getCenter(new THREE.Vector3());
-      const yaw = THREE.MathUtils.degToRad((t / this.durOf(stage) - 0.5) * 14) * side;
-      const dir = new THREE.Vector3(0.62 * side, 0.46, 0.85).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).normalize();
-      const dist = this.viewer.fitDistance(box, target, dir, 0.86);
-      return { position: target.clone().addScaledVector(dir, dist), target };
+      // isometric view (45° round, 35.26° down) of the machine — at stage 5 of machine, base and unit together — with
+      // the machine centred across the view and the whole set framed (combined bounding box). The view drifts 10°
+      // while the stage plays: it starts stage 1 and ends stage 5 exactly isometric.
+      return this.isoPose(stage === 4, stage === 0 ? 10 * (t / this.durOf(0)) : -10 * (1 - t / this.durOf(4)));
     }
     const seat = new THREE.Vector3(...d.seat);
     const target = stage === 1 ? new THREE.Vector3(...d.opening.centre) : seat.clone().add(new THREE.Vector3(0, stage === 2 ? -0.1 : 0.42, 0));
@@ -300,6 +342,34 @@ export class InstallationView {
       }
     }
     return pose;
+  }
+
+  /**
+   * The isometric view: from the front corner on the side the unit is fitted (45° round, 35.26° down; `yawDeg` turns it
+   * about the vertical), aimed at the machine's centre across the view and at the middle of everything shown
+   * vertically, at the distance that fits the machine — with `all`, also the base and the unit with its filters — in
+   * the view (combined bounding box, perspective camera).
+   */
+  isoPose(all = true, yawDeg = 0) {
+    const d = this.state().place, side = d && (d.opening.surface.startsWith('left') || d.surface === 'floor') ? -1 : 1;
+    // boxes of what is drawn: hidden parts (the machine's other mounting variants), the hardware rows and the tools
+    // are left out, so the view does not change when the fastening hardware is added
+    const vbox = (o) => {
+      const bx = new THREE.Box3(); o.updateMatrixWorld(true);
+      o.traverse((m) => {
+        if (!m.isMesh || m.userData.selOverlay || m.userData.hardware || m.userData.tool) return;
+        for (let x = m; x; x = x.parent) if (!x.visible) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        bx.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
+      });
+      return bx;
+    };
+    const mbox = vbox(this.machine), box = mbox.clone();
+    if (all) for (const o of [this.product.slots.base.object, this.product.slots.product.object]) if (o && o.visible) box.union(vbox(o));
+    const mc = mbox.getCenter(new THREE.Vector3()), target = new THREE.Vector3(mc.x, box.getCenter(new THREE.Vector3()).y, mc.z);
+    const dir = new THREE.Vector3(side, 1, 1).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(yawDeg) * side);
+    const dist = this.viewer.fitDistance(box, target, dir, 0.9);
+    return { position: target.clone().addScaledVector(dir, dist), target, box };
   }
 
   /** Keep a camera position out of the machine: above its roof, or outside the wall the base hangs on. */
@@ -408,15 +478,50 @@ export class InstallationView {
 
   setExploded(on) { this.exploded = on; this.apply({ camera: false }); if (this.autoCamera) this.focus(true); this.emit(); }
 
-  /** A mounting change while the view is open: same stage, new location, its end state. */
+  /**
+   * A configuration change while the view is open. A new mounting restarts the installation: stage 1 at time 0, no
+   * fastener fitted, the tool put away, the previous base's hardware removed, the new base's hardware loaded, and the
+   * CNC machine alone in the isometric view. A filter change keeps the stage and its time (the unit is the same).
+   */
   async relayout() {
     if (!this.active) return;
-    this.capture(); this.playing = false; this.sequence = false;
+    const m = this.store.view.selection.mounting, restart = this.shownMounting !== undefined && this.shownMounting !== m;
+    this.shownMounting = m;
+    this.capture(); this.playing = false; this.sequence = false; this.loopId = (this.loopId || 0) + 1; this.resolveDone();
+    if (restart) {
+      if (this.held) {                                               // the filtration shows the unit at work in this scene:
+        this.clearHardware(); this.pendingRestart = true;            // it stays installed; the installation restarts when
+        this.stage = STAGES.length - 1; this.t = this.durOf(this.stage);   // it is shown again
+        this.apply({ camera: false }); this.emit(); this.prepareHardware(); return;
+      }
+      this.restart(); return;
+    }
+    const wasEnd = this.t >= this.durOf(this.stage) - 1e-6;
+    this.apply({ camera: false });
+    this.emit();
     await this.prepareHardware(); if (!this.active) return;
-    this.t = this.durOf(this.stage);
+    if (wasEnd) this.t = this.durOf(this.stage);
     this.from = this.cameraNow(); this.apply({ camera: false });
     if (this.autoCamera) this.viewer.moveTo(this.stagePose(this.stage, this.t), true);
     this.emit();
+  }
+
+  /** The previous mounting's hardware off the scene (bolts, washers, nuts, tools, labels, machine x-ray). */
+  clearHardware() {
+    this.hw.dispose(); this.hwState = null; this.setMachineXray(0);
+    if (this.tags) this.tags.clear('hw:');
+  }
+
+  /** The installation from the beginning: stage 1 at time 0, the CNC machine alone in the isometric view. */
+  restart() {
+    if (!this.active) return;
+    this.pendingRestart = false; this.clearHardware();
+    this.playing = false; this.sequence = false; this.loopId = (this.loopId || 0) + 1; this.resolveDone();
+    this.stage = 0; this.t = 0; this.autoCamera = true; this.blend = null; this.restarts = (this.restarts || 0) + 1;
+    this.from = this.cameraNow(); this.apply({ camera: false });
+    this.viewer.moveTo(this.stagePose(0, 0), true);
+    this.emit();
+    this.prepareHardware();
   }
 
   /** Where the unit's fixings are now (tests). */

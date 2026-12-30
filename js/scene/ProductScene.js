@@ -22,6 +22,72 @@ export class ProductScene {
     this.ready = Promise.resolve();
     this.names = null;             // data/components/mf550.json (verified part names), set by the app
     this.view = null;
+    // the impeller turns all the time (display speed; one animation for the scene, never restarted by a change)
+    this.impeller = null; this.impellerRps = 1.0; this.impellerOn = true;
+    viewer.animators.add((dt) => this.tickImpeller(dt));
+  }
+
+  /**
+   * The unit's impeller: its turning parts (blades, shroud, back plate; ASSETS.mf550.impeller) go into one pivot on the
+   * impeller axis — the unit's vertical (CAD Y) through the centre of the back plate, measured from its geometry. The
+   * motor and the inlet bellmouth stay. Sense: a backward-curved blade's tip trails its root, measured on the 8 blades.
+   */
+  setupImpeller(u) {
+    const R = ASSETS.mf550.impeller, hub = u.getObjectByName(R.assembly);
+    const rotor = R.rotor.map((n) => u.getObjectByName(n));
+    if (!hub || rotor.some((o) => !o)) { this.impeller = null; return; }
+    u.updateMatrixWorld(true);
+    const toUnit = new THREE.Matrix4().copy(u.matrixWorld).invert(), toHub = new THREE.Matrix4().copy(hub.matrixWorld).invert();
+    const boxIn = (o, inv) => { const b = new THREE.Box3(); o.traverse((m) => { if (m.isMesh) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))); } }); return b; };
+    const cU = boxIn(u.getObjectByName(R.centre), toUnit).getCenter(new THREE.Vector3());   // unit (CAD) frame
+    // sense from the blades (unit frame): angle of the vertex nearest the axis (root) and farthest (tip)
+    let sum = 0; const v = new THREE.Vector3();
+    for (const n of R.blades) {
+      let rMin = Infinity, rMax = -1, aIn = 0, aOut = 0;
+      u.getObjectByName(n).traverse((m) => {
+        if (!m.isMesh) return; const M = new THREE.Matrix4().multiplyMatrices(toUnit, m.matrixWorld), pa = m.geometry.attributes.position;
+        for (let i = 0; i < pa.count; i++) {
+          v.fromBufferAttribute(pa, i).applyMatrix4(M); const dx = v.x - cU.x, dz = v.z - cU.z, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
+          if (r < rMin) { rMin = r; aIn = a; } if (r > rMax) { rMax = r; aOut = a; }
+        }
+      });
+      let d = aOut - aIn; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; sum += d;
+    }
+    // tips behind roots in +atan2(z, x) means the wheel turns that way, i.e. negative about +Y (right-hand rule)
+    const sense = sum < 0 ? -1 : 1;
+    const pivot = new THREE.Group(); pivot.name = 'impeller-rotor';
+    const axisHub = new THREE.Vector3(0, 1, 0).transformDirection(new THREE.Matrix4().multiplyMatrices(toHub, u.matrixWorld)).normalize();
+    pivot.position.copy(cU.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toHub, u.matrixWorld)));
+    hub.add(pivot); pivot.updateMatrixWorld(true);
+    for (const o of rotor) pivot.attach(o);
+    this.impeller = { u, hub, pivot, axis: axisHub, sense, centre: cU.toArray(), angle: 0, rotor, bladeCurve: sum / R.blades.length };
+  }
+
+  /** Turn the impeller to `angle` (rad, positive = its turning sense). */
+  setImpellerAngle(angle) {
+    const I = this.impeller; if (!I) return;
+    I.angle = angle; I.pivot.quaternion.setFromAxisAngle(I.axis, I.sense * angle); I.pivot.updateMatrixWorld(true);
+  }
+
+  /** One frame of the impeller; draws a frame only when the inside of the unit can be seen. */
+  tickImpeller(dt) {
+    const I = this.impeller; if (!I || !this.impellerOn || !I.u.parent) return false;
+    this.setImpellerAngle((I.angle + dt * this.impellerRps * 2 * Math.PI) % (2 * Math.PI));
+    return this.impellerExposed();
+  }
+
+  /** The inside of the unit is visible: shell see-through (filter view, filtration X-ray or section) or the door off. */
+  impellerExposed() {
+    const I = this.impeller, u = I.u; if (!u.visible) return false;
+    if (this.filterView) return true;
+    const now = performance.now(); if (this.exposedAt && now - this.exposedAt.t < 250) return this.exposedAt.v;   // checked 4× a second
+    let v = false;
+    const shell = u.getObjectByName('n2');
+    if (shell) shell.traverse((m) => { if (!v && m.isMesh) { const mat = m.material; v = (mat.transparent && mat.opacity < 0.99) || !!(mat.clippingPlanes && mat.clippingPlanes.length); } });
+    const door = u.getObjectByName('n157');
+    if (!v && door) { if (!this.doorPos) this.doorPos = door.position.clone(); v = door.position.distanceTo(this.doorPos) > 0.002; }
+    this.exposedAt = { t: now, v };
+    return v;
   }
 
   /** Bring the scene to the configuration `view` (from catalog.resolve). Resolves once the scene matches it. */
@@ -39,6 +105,7 @@ export class ProductScene {
         slot.assetId = want; slot.object = obj;
         if (obj) {
           obj.name = `slot:${s}`;
+          if (s === 'product') { this.doorPos = null; this.setupImpeller(obj); }
           // a filter authored in the unit CAD frame is a child of the unit: it takes the unit's place, turn, motion
           // (installation view) and visibility, and is never left behind
           if (ASSETS[want].frame === 'unit' && this.slots.product.object) this.slots.product.object.add(obj); else this.root.add(obj);
@@ -77,14 +144,30 @@ export class ProductScene {
       p.position.copy(seat).sub(cadSeat);
       const own = p.getObjectByName(ASSETS.mf550.hepaNode);        // the unit CAD's own HEPA filter: hidden while the
       if (own) own.visible = !this.slots.hepa.object;             // selected filter's model is shown
+      // Carbon Filter Unit: its HEPA housing gasket on the top face of the selected HEPA filter, centred on it; the
+      // filter clamp (bar, bolts, nuts, knobs) is not drawn while it is there
+      const c = this.slots.carbon.object, cs = this.carbonSeat();
+      if (c && cs) c.position.copy(cs);
+      for (const n of ASSETS.mf550.clampNodes) { const o = p.getObjectByName(n); if (o) o.visible = !c; }
     }
     this.root.updateMatrixWorld(true);
+    // where the layout put them (the installation view moves them per stage and adds its offsets to these)
+    this.layoutPos = { base: b ? b.position.clone() : null, unit: p ? p.position.clone() : null, baseObj: b, unitObj: p };
     if (this.installMode) { if (this.onLayout) this.onLayout(); return; }   // the installation view places the group
     const box = new THREE.Box3().setFromObject(this.root);
     if (box.isEmpty()) return;
     this.viewer.fitStage(box);
     if (!this.framed) { this.viewer.frameBox(box, { animate: false }); this.framed = true; }
     else if (reframe) this.viewer.frameBox(box, { animate: true, keepDirection: true });
+    else this.viewer.frameBox(box, { move: false });                 // a filter change (the carbon unit is 30 cm tall) keeps the
+                                                                      // camera, and Reset view frames the whole unit again
+  }
+
+  /** Where the Carbon Filter Unit's origin (gasket face centre) goes for the selected HEPA filter (unit CAD frame). */
+  carbonSeat() {
+    const c = this.slots.carbon.object, h = this.view && this.view.selection.hepa;
+    const seats = c && (c.userData.seats || (c.children[0] && c.children[0].userData.seats));
+    return seats && seats[h] ? new THREE.Vector3(...seats[h]) : null;
   }
 
   /** The unit's meshes under the given GLB node names (parts that are in the unit CAD, e.g. the HEPA element). */

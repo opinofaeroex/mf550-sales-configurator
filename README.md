@@ -5,7 +5,7 @@ Carbon Filter Unit yes / no = 24 configurations), see it in 3D, click any part t
 installation on a CNC lathe, view it in AR, save it, request a quote and share a 7-day read-only presentation with a
 customer. (Sending the installation video is built but **on hold** while the videos are revised.)
 
-**Version 0.8.0.** Live: <https://opinofaeroex.github.io/mf550-sales-configurator/>
+**Version 0.9.0.** Live: <https://opinofaeroex.github.io/mf550-sales-configurator/>
 
 ## Status
 
@@ -16,14 +16,17 @@ customer. (Sending the installation video is built but **on hold** while the vid
 | 6 mountings, HEPA 95 / 99 %, carbon yes / no, 24 keys (`MF550-OFFPED-H99-C1`), address `#/configure/<key>`, Reset | **Tested** | |
 | 3D view: Mist-Fit 550 CAD on the six AEROEX kit bases, seated on the 8 clip nuts | **Tested** | |
 | Mounting cards: all six in one row, no vertical scrolling | **Tested** at 8 window sizes | the row could be squeezed by the grid on short windows (the scrollbar in the "Corrections" screenshot) |
-| Component labels: click or tap the CNC machine ("CNC Machine"), the base (its mounting name), any of the 231 unit parts (names from the assembly app), the HEPA filter (with the selected option) | **Tested** (mouse and touch) | highlight + label with a leader that follows the part when the camera or the part moves; empty space clears it |
+| Component labels: click or tap the CNC machine ("CNC Machine"), the base (its mounting name), any of the 231 unit parts (names from the assembly app), the HEPA filter (with the selected option), the Carbon Filter Unit | **Tested** (mouse and touch) | highlight + label with a leader that follows the part when the camera or the part moves; empty space clears it |
 | HEPA 95 % and 99 % filters from the supplied CAD, each in the unit's HEPA seat; highlight on an option change; Filter view | **Tested** (placement to 0.01 mm) | 95 % = 4 in deep (MF55-F004), 99 % = 8 in deep (MF55-F005): different geometry |
-| Carbon Filter Unit in 3D | **Waiting for its mounting position** | model received and converted; not drawn on the unit until AEROEX confirms where it mounts — said in the option, summary and 3D view |
+| Carbon Filter Unit in 3D (v0.9): the supplied CAD M05SAF-0218-XB with its 4 canisters, on the selected HEPA filter | **Tested** (gasket on the filter's top face and centred to 0.01 mm with both filters, no triangle of it in the unit, the drill never meets it on any base, shown / hidden with the option, moves with the unit in the installation, lifted with the HEPA filter, a filtration step of its own) | placement agreed (its HEPA Housing Gasket is the filter's 14.25 in square), **to be confirmed by AEROEX**; the filter clamp is not drawn while it is fitted (with the 8 in filter the clamp bar would cross the carbon plate) |
 | Black studio rendering: physically based materials by part class, camera-relative key / fill / rim lights, floor light pool | **Tested** (classes, lights behind the product, backdrop; v0.8: even panels at 0.36 m, light HEPA filter frame) | geometry unchanged; procedural surface detail in the shader (no texture files) |
-| Fastening with the drill (all six bases): base to machine (stage 3) and unit to tray (stage 4) — hardware shown, placed, driven with the supplied cordless drill (on the bolt heads, or on the nuts inside the machine where the heads have no room), panel in step | **Tested** (tool access and collisions sampled over the whole time line, socket on the axis, seating, panel ↔ 3D, play / pause / replay, base switching) | fasteners per the AEROEX installation drawings M05SIK-0001-XE, -0005-XG, -0004-XF (Offset Pedestal and stands: closest drawing, agreed); 2 Side Mount unit bolts have no room for a tool (flagged); stand to floor / machine to be confirmed |
-| Compact layout: smaller header, cards, filtration panel and mounting strip; one type scale; no camera hint text | **Tested** (3D view 50–56 % larger than v0.7 at 1920 × 1000 and 1366 × 768) | orbit, zoom and pan unchanged |
-| Large view on demand: picking a base (top cards, strip, bar) opens the full-window view with the unit at work on the machine; View Installation opens the installation in it; configuration bar (mountings, HEPA, carbon, ID, installation, exit) | **Tested** | one layout state for the whole app; content, stage, time and camera are kept when the layout changes |
-| Filtration view: particles through Stage 1 → Stage 2 → impeller → HEPA → outlet, X-ray / Section, step presentation, with or without the CNC machine; "in operation" when a base is picked; metal fines caught at Stage 1; caught liquid draining back to the machine | **Tested** (capture per stage, source only in the cutting zone, metal fines, drainage, particles inside the walls, controls, configuration sync) | an illustration, not a flow or efficiency simulation (said on screen); the demonstration machine's cutting zone is placed behind its door window |
+| Fastening with the drill (all six bases): base to machine (stage 3) and unit to tray (stage 4) — hardware shown, placed, driven with the supplied cordless drill (on the bolt heads, or on the nuts inside the machine where the heads have no room), panel in step | **Tested** (tool access and collisions sampled over the whole time line, socket on the axis, seating, panel ↔ 3D, play / pause / replay, base switching; v0.9: the tool models load on Vercel too, a missing model is reported, the check runs in the background with its progress shown) | fasteners per the AEROEX installation drawings M05SIK-0001-XE, -0005-XG, -0004-XF (Offset Pedestal and stands: closest drawing, agreed); 2 Side Mount unit bolts have no room for a tool (flagged); stand to floor / machine to be confirmed |
+| Compact layout: smaller header, cards and filtration panel; one type scale; no camera hint text; one mounting selector at the top (v0.9: the bottom strip is removed) | **Tested** (3D view 50–56 % larger than v0.7 at 1920 × 1000 and 1366 × 768, more since v0.9) | orbit, zoom and pan unchanged |
+| Large view on demand: picking a base (top cards, or the bar over the large view) opens the full-window view with the unit at work on the machine; View Installation opens the installation in it; configuration bar (mountings, HEPA, carbon, ID, installation, exit) | **Tested** | one layout state for the whole app; content, stage, time and camera are kept when the layout changes |
+| View Installation (v0.9): the complete installation — machine, base and unit with its filters — centred in an isometric view fitted to their combined bounding box, by a smooth move | **Tested** (all six bases: direction, machine centred, nothing clipped, animated move, controls kept) | Play then runs the installation from stage 1 |
+| A new base restarts the installation (v0.9): stage 1 at 0 s, no fastener fitted, no hardware or tool of the previous base, the machine alone in the isometric view, the new base's hardware loaded | **Tested** (all six bases and back to earlier ones; a HEPA change keeps the stage; a base change during the filtration keeps the unit at work and restarts the installation when it is shown again) | |
+| Impeller turning (v0.9): the impeller's 8 blades, shroud and back plate turn about its axis (unit vertical through the back plate's centre, measured); motor and inlet bellmouth stay | **Tested** (only the rotor moves, radius and height kept, one animation for the scene, frames drawn only when the inside can be seen) | display speed 1 turn/s (illustration; the motor speed is not shown); sense from the blade curve |
+| Filtration view: particles through Stage 1 → Stage 2 → impeller → HEPA → (carbon canisters) → outlet, X-ray / Section, step presentation, with or without the CNC machine; "in operation" when a base is picked; metal fines caught at Stage 1; caught liquid draining back to the machine | **Tested** (capture per stage, source only in the cutting zone, metal fines, drainage, particles inside the walls, controls, configuration sync) | an illustration, not a flow or efficiency simulation (said on screen); the demonstration machine's cutting zone is placed behind its door window |
 | aeroex.com interactions: door lock, + / − on the filter stages with descriptions, fading buttons, Explore in 3D with the mountings, full screen, touch | **Tested** (mouse and touch) | the door comes off as the CAD allows (4 bolts) — no hinge invented |
 | Small AEROEX icon (browser tab) in the page background blue #12305a | **Tested** | the header logo is unchanged |
 | Installation player: 5 stages per mounting, each stage button plays its own stage, Previous / Next, Play / Pause / Resume, Replay stage, Refocus, progress line, exploded | **Tested** (real clicks) | demonstration machine and layout, **not an installation drawing** |
@@ -39,12 +42,13 @@ customer. (Sending the installation video is built but **on hold** while the vid
 
 | Input | Needed for |
 | --- | --- |
-| Where and how the Carbon Filter Unit (MF05-F011-XD) mounts on the Mist-Fit 550 | Carbon in 3D, AR |
+| Confirmation that the Carbon Filter Unit (M05SAF-0218-XB) sits on the HEPA filter as drawn, and how it is held (the filter clamp is not drawn with it); what the 8 small parts 099MHM-0001 are (only the part number is in the STEP; not labelled separately) | Carbon in 3D, AR |
 | How the Floor Stand is fixed to the floor and the Machine Stand to the machine | Their base-to-site fastening step |
 | Drawings for the Offset Pedestal and the two stands (the closest drawings are used, as agreed) | Confirming those base fixings |
 | Bolt lengths of the installation drawings (drawn 3/4 in, as the unit CAD's bolt) | Exact bolt lengths in the animation |
 | How the 2 unit bolts on the wall side of the Side Mount are reached (22 mm between tray flange and wall plate: no room for the supplied drill or ratchet) | A tool for those 2 bolts (turned by hand in the animation now) |
 | How the 4 in HEPA 95 % filter is held down (the unit CAD's Filter Clamp is set for the 8 in filter: 100 mm gap) | A correct clamp position for the 95 % option |
+| The impeller's turning direction and speed (the direction is read from the blade curve; 1 turn/s is a display speed) | An exact impeller animation |
 | The adjustments wanted in the installation videos | Re-rendering and releasing the videos (SEND VIDEO, customer page) |
 | AEROEX installation drawings (openings, hose routes, machine data) | A real installation view instead of the demonstration |
 | A Supabase project and a Google OAuth client (aeroex.com Workspace) | Sign-in, saving, quotes, customer links: [docs/BACKEND.md](docs/BACKEND.md) |
@@ -67,6 +71,7 @@ npm install                                  # Playwright (Chromium)
 npm test                                     # catalog, 24 configurations, bases, HEPA and carbon filters, labels, stage bar, installation, layout
 npm run test:v07                             # rendering, filtration view, website interactions, touch
 npm run test:v08                             # layout, large view on base pick, materials up close, drill fastening on all six bases, filtration in operation
+npm run test:v09                             # hardware on every deployment, carbon filter on the HEPA filter, restart on a base change, impeller, isometric installation view
 npm run test:backend                         # sign-in, save / update, quote, SEND VIDEO, links, customer page (simulated Supabase API)
 MF550_VIDEOS=<folder> npm run test:media     # videos on hold (or, when released, the six files: ffprobe, frames, playback), USDZ, AR fallback
 npm run test:db                              # database rules on a throw-away PostgreSQL 15+
@@ -93,7 +98,7 @@ minute. To connect the backend, fill in `js/config/backend.js` with the project 
 | `data/components/mf550.json` | Verified names of the 231 unit parts (`pipeline/component_names.py` from the assembly app's part and hardware lists) |
 | `data/videos.json` | The installation videos: status (on hold now), then per file size, SHA-256, frames, stage times (`tools/render_videos.cjs`) |
 | `js/config/media.js` | Installation videos on / off (`'on-hold'` now) |
-| `pipeline/convert_filter.py`, `build_filters.sh` | Filter STEP → GLB in the unit frame, measured placement + `data/filters/<id>.json` |
+| `pipeline/convert_filter.py`, `pipeline/convert_carbon.py`, `build_filters.sh` | Filter STEP → GLB in the unit frame, measured placement + `data/filters/<id>.json` (the carbon unit: its seat on each HEPA filter) |
 | `supabase/functions/share-video/` | Edge Function: a signed URL to the video of a valid customer link |
 | `js/install/InstallationView.js`, `js/ui/installation.js` | Installation player: the five stages as functions of time (live and in the videos) and its stage bar |
 | `js/backend/` | Supabase client (lazy), employee session, API calls |
@@ -113,7 +118,41 @@ minute. To connect the backend, fill in `js/config/backend.js` with the project 
 | `data/installation/machining-zone.json` | Where the demonstration machine's cutting zone is (the source of the filtration particles) |
 | `js/sim/Filtration.js`, `js/sim/Cutaway.js`, `js/ui/filtration.js` | Filtration illustration (particles, air path from the CAD), X-ray / Section, presentation and controls |
 | `js/ui/hotspots.js`, `js/ui/tags.js` | aeroex.com hotspots and the expanded 3D view; labels pinned in 3D |
-| `tests/` | `smoke.cjs`, `v07.cjs`, `v08.cjs`, `backend.cjs`, `media.cjs` |
+| `tests/` | `smoke.cjs`, `v07.cjs`, `v08.cjs`, `v09.cjs`, `backend.cjs`, `media.cjs` |
+
+## Carbon filter, installation restart, impeller and isometric view (v0.9)
+
+**Fastening hardware on Vercel.** In v0.8 the Vercel copy left out `assets/models/tools/` (its ignore rule `tools`
+matched that folder too), so the drill and ratchet were missing there and the bolts never appeared ("Loading the
+hardware…"). `.vercelignore` now anchors its folders to the root (`/tools`), a test checks that no file the app loads is
+left out, and a model that does not load is reported in the panel instead of waiting. The tool-access check now runs in
+short slices against a snapshot of the installed pose, so the installation opens at once and shows "Checking the tool
+access… Bolt k of n" while it works.
+
+**Carbon Filter Unit.** `pipeline/convert_carbon.py` converts the supplied STEP (M05SAF-0218-XB: tray, inner plate,
+HEPA Housing Gasket MF-550, 8 small parts, 4 canisters; names read from the STEP and checked against the measured
+sizes). Its origin is the gasket's lower face; that face goes on the top face of the selected HEPA filter, centred (the
+gasket is the filter's 14.25 in square) — agreed, to be confirmed by AEROEX. One seat per HEPA filter is written to
+`data/filters/carbon.json` and the GLB. While it is fitted the filter clamp, its bolts, nuts and knobs are not drawn.
+It is a child of the unit (moves with it in the installation), lifted with the HEPA filter by its +, see-through in
+X-ray and Section, and the filtration has a Carbon step: the air leaves the HEPA filter up through the four canisters
+(no capture claimed). Display colours only: the STEP has none.
+
+**Restart on a base change.** Picking another base while the installation is open puts it back to stage 1 at 0 s:
+paused, no fastener fitted, the previous base's bolts, washers, nuts and tools removed, the machine alone in the
+isometric view; the new base's hardware is loaded and checked. A HEPA or carbon change keeps the stage. While the
+filtration shows the unit at work in the same scene, a base change keeps it installed there and the installation
+restarts when it is shown again.
+
+**View Installation.** Opens the large view on the complete installation: machine, base and unit with its filters in
+an isometric view (45° round, 35.26° down, from the corner on the unit's side), the machine centred across the view,
+the distance fitted to their combined bounding box, reached by a 0.65 s move; the controls stay on. Play runs the
+installation from stage 1, which starts in the same view on the machine alone.
+
+**Impeller.** The impeller's 8 blades, shroud and back plate (`ASSETS.mf550.impeller`) are moved into one pivot on its
+axis — the unit's vertical through the back plate's centre, measured from the mesh — and turn at 1 turn/s (display
+speed), in the sense read from the blade curve; the motor and the inlet bellmouth stay. One animation for the scene
+(`Viewer.animators`); it draws frames only when the inside of the unit can be seen. The filtration's swirl follows it.
 
 ## Layout, fastening and filtration in operation (v0.8)
 

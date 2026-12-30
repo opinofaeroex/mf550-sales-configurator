@@ -76,11 +76,19 @@ export class Viewer {
 
     this.home = { position: new THREE.Vector3(2.6, 1.55, 3.3), target: new THREE.Vector3(0, 0.4, 0) };
     this.frames = 0; this.needs = true;
+    // continuous animations (the impeller): f(dt, now) is called every frame and returns true when a frame must be drawn
+    this.animators = new Set(); this.lastFrame = performance.now();
     this.afterRender = new Set();                                  // overlays drawn over the canvas (selection label)
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(container);
     this.resize();
     this.resetCamera(false);
-    const loop = () => { if (this.disposed) return; requestAnimationFrame(loop); if (this.xrActive || this.manual) return; if (this.controls.update() || this.needs) this.render(); };
+    const loop = () => {
+      if (this.disposed) return; requestAnimationFrame(loop);
+      const now = performance.now(), dt = Math.min(0.1, (now - this.lastFrame) / 1000); this.lastFrame = now;
+      if (this.xrActive || this.manual) return;
+      let anim = false; for (const f of this.animators) anim = f(dt, now) || anim;
+      if (this.controls.update() || this.needs || anim) this.render();
+    };
     loop();
   }
 
@@ -150,7 +158,7 @@ export class Viewer {
    * Frame a bounding box (world). The default view looks at the product from the front-right, slightly above;
    * `keepDirection` keeps the direction the user is looking from (a mounting change) and only fits the distance.
    */
-  frameBox(box, { animate = true, keepDirection = false } = {}) {
+  frameBox(box, { animate = true, keepDirection = false, move = true } = {}) {
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const fov = THREE.MathUtils.degToRad(this.camera.fov), fitH = sphere.radius / Math.sin(fov / 2);
     const fitW = sphere.radius / Math.sin(Math.atan(Math.tan(fov / 2) * this.camera.aspect));
@@ -162,7 +170,7 @@ export class Viewer {
     if (!keepDirection) this.home = home;
     else this.home = { position: sphere.center.clone().addScaledVector(new THREE.Vector3(0.5, 0.34, 0.8).normalize(), dist), target: sphere.center.clone() };
     this.controls.maxDistance = Math.max(12, dist * 3);
-    this.moveTo(home, animate);
+    if (move) this.moveTo(home, animate);                            // move: false only updates the Reset view target
   }
 
   /** Back to the default view (the Reset view button). */

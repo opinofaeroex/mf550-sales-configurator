@@ -49,6 +49,10 @@ export class Cutaway {
     const part = (m, names) => { for (let o = m; o && o !== h; o = o.parent) if (names.includes(o.name)) return true; return false; };
     if (h && mode === 'xray') h.traverse((m) => { if (m.isMesh && part(m, ['housing', 'element'])) Object.assign(this.own(m), { transparent: true, opacity: part(m, ['element']) ? 0.4 : 0.3, depthWrite: false }); });
     if (h && mode === 'section') h.traverse((m) => { if (m.isMesh && part(m, ['housing', 'element', 'rivets'])) Object.assign(this.own(m), { clippingPlanes: [this.plane], side: THREE.DoubleSide }); });
+    // the Carbon Filter Unit (child of the unit): see-through in X-ray, cut in Section, so the air in its canisters shows
+    const cb = this.product.slots.carbon.object;
+    if (cb && mode === 'xray') cb.traverse((m) => { if (m.isMesh && !m.userData.selOverlay) Object.assign(this.own(m), { transparent: true, opacity: 0.28, depthWrite: false }); });
+    if (cb && mode === 'section') cb.traverse((m) => { if (m.isMesh && !m.userData.selOverlay) Object.assign(this.own(m), { clippingPlanes: [this.plane], side: THREE.DoubleSide }); });
     if (machine) {
       machine.traverse((m) => { if (m.isMesh && !m.userData.selOverlay) Object.assign(this.own(m), { transparent: true, opacity: 0.12, depthWrite: false }); });
     }

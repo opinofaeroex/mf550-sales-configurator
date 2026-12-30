@@ -1,6 +1,6 @@
 /**
  * Fit the desktop layout to the window: one CSS variable, --u, scales every size of the desktop UI (see app.css).
- * fitLayout() picks the LARGEST scale (≤ 1) at which nothing overflows — no panel runs into the carousel, nothing is cut
+ * fitLayout() picks the LARGEST scale (≤ 1) at which nothing overflows — no panel runs past the window, nothing is cut
  * at the bottom, the mounting cards and the header fit their width — by bisection on real measurements, so it adapts to
  * the fonts of the machine (Segoe UI on Windows, SF on macOS…) and to whatever text the panels hold.
  * Below MIN_U the layout does not shrink further: the page scrolls instead (class fit-scroll). Tablets and phones
@@ -12,7 +12,7 @@ const DESKTOP_MIN_W = 1181;
 function overflows() {
   const de = document.documentElement;
   if (de.scrollHeight > window.innerHeight || de.scrollWidth > window.innerWidth + 1) return true;
-  for (const sel of ['.side-right', '.carousel', '.side-left']) {            // nothing may end below the window, not even by a fraction of a pixel
+  for (const sel of ['.side-right', '.viewport', '.side-left']) {            // nothing may end below the window, not even by a fraction of a pixel
     const el = document.querySelector(sel); if (el && el.getBoundingClientRect().bottom > window.innerHeight) return true;
   }
   for (const sel of ['.side-left', '.side-right']) {

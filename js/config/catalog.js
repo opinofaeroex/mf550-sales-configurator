@@ -83,6 +83,13 @@ export const ASSETS = Object.freeze({
     // the HEPA filter that is part of the unit CAD (HepaFilter, item 70 = the 99 % filter): hidden while the selected
     // filter's own model is shown, so the unit never holds two filters
     hepaNode: 'n51',
+    // the impeller assembly (n190, 'Impeller'): the parts that turn — 8 Impeller Blades, the Impeller Shroud and the
+    // Impeller Back Plate (names from the CAD). The Impeller Drive Motor (n201) and the Inlet Bellmouth (n202) stay.
+    // The axis (CAD Y through the back plate's centre) and the sense (from the blade curve) are measured at run time.
+    impeller: Object.freeze({ assembly: 'n190', rotor: Object.freeze(['n191', 'n192', 'n193', 'n194', 'n195', 'n196', 'n197', 'n198', 'n199', 'n200']), centre: 'n200', blades: Object.freeze(['n191', 'n192', 'n193', 'n194', 'n195', 'n196', 'n197', 'n198']), still: Object.freeze(['n201', 'n202']) }),
+    // filter clamp, its 2 hex bolts, 2 hex nuts and 2 knobs: not drawn while the Carbon Filter Unit sits on the HEPA
+    // filter (with the 8 in filter the clamp bar would cross the carbon plate; agreed, to be confirmed by AEROEX)
+    clampNodes: Object.freeze(['n165', 'n98', 'n100', 'n99', 'n101', 'n102', 'n103']),
   }),
   // the demonstration CNC lathe of the installation view (Phase 3): the supplied look-alike of a DN Solutions PUMA
   // TT1800SY with demonstration openings and hoses per mounting (pipeline/cnc_demo.py); `data` = placements + checks.
@@ -114,13 +121,15 @@ export const ASSETS = Object.freeze({
     source: 'MF05-F005-C STEP (AEROEX, SolidWorks 2022), converted by pipeline/convert_filter.py',
     preview: 'assets/models/filters/hepa-99.glb', manifest: 'data/filters/hepa-99.json', storage: 'models/filters/hepa-99.glb',
   }),
-  // Carbon Filter Unit: model supplied (MF05-F011-XD, 14.5 × 13.25 × 4.44 in); its mounting position on the Mist-Fit 550
-  // is not in the supplied CAD — to be confirmed by AEROEX before it is drawn on the unit.
+  // Carbon Filter Unit (v0.9): M05SAF-0218-XB with 4 × 12 in canisters (supplied STEP, SolidWorks 2022). Its HEPA
+  // Housing Gasket is the HEPA filter's size (14.25 in square): seated on the top face of the selected HEPA filter,
+  // centred (agreed; to be confirmed by AEROEX). The seats are measured by the pipeline (GLB scene extras); the filter
+  // clamp is not drawn while it is shown (ASSETS.mf550.clampNodes). It replaces the earlier MF05-F011-XD panel model.
   'carbon-unit': Object.freeze({
-    kind: 'carbon', status: 'position-pending', label: 'Carbon Filter Unit', size: '14.5 × 13.25 × 4.44 in',
-    source: 'MF05-F011-XD STEP (AEROEX, SolidWorks 2022), converted by pipeline/convert_filter.py; mounting position to be confirmed by AEROEX',
-    // its display mesh is not published while it is not shown (kept out of this public repository)
-    preview: null, manifest: 'data/filters/carbon.json', storage: 'models/filters/carbon.glb',
+    kind: 'carbon', status: 'available', label: 'Carbon Filter Unit', frame: 'unit', erp: 'M05SAF-0218-XB',
+    size: '14.5 in square tray, 4 canisters 11.9 in tall (13.5 in overall)',
+    source: 'M05SAF-0218-XB with Canister-12in STEP (AEROEX, SolidWorks 2022), converted by pipeline/convert_carbon.py; seated on the HEPA filter (agreed, to be confirmed by AEROEX)',
+    preview: 'assets/models/filters/carbon.glb', manifest: 'data/filters/carbon.json', storage: 'models/filters/carbon.glb',
   }),
 });
 

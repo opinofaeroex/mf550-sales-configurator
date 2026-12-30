@@ -12,7 +12,9 @@ export function stageText(st) {
   const qty = (id) => { const r = items.find((x) => x.id === id); return r ? r.qty : null; };
   const base = ops.base && qty('base:bolt')
     ? ` ${ops.base.title}: ${qty('base:bolt')} bolts 1/4-20${ops.base.washer === 'head' ? ' with sealing washers' : ', sealing washers'} and hex nuts ${ops.base.nut === 'machine' ? 'inside the machine' : 'under the stand top'} (${hd.drawing ? `drawing ${hd.drawing}` : 'as agreed with AEROEX'}).${(hd.flags || []).map((f) => ` ${f.title}: to be confirmed.`).join('')}`
-    : ' Its fixing to the machine is to be confirmed by AEROEX.';
+    : hwWait(st) ? ' Its fixing hardware is being prepared\u2026'
+      : hwPhase(st) === 'error' ? ' Its fixing hardware could not be loaded: reload the page.'
+        : ' Its fixing to the machine is to be confirmed by AEROEX.';
   return [
     `${MACHINE}. Published envelope ${M.published.lengthMm} \u00d7 ${M.published.widthMm} \u00d7 ${M.published.heightMm} mm (L \u00d7 W \u00d7 H). Nothing fitted yet.`,
     `${d.why} Opening \u00d8 ${d.opening.diameterMm} mm in the ${d.opening.surface}.`,
@@ -23,6 +25,8 @@ export function stageText(st) {
     `${m.long} installed${d.checks.ok ? ': no part of the base, the unit or the hose intersects the machine (checked in the CAD)' : ''}.`,
   ][st.stage];
 }
+const hwPhase = (st) => (st.hardware && st.hardware.status ? st.hardware.status.phase : 'loading');
+const hwWait = (st) => ['loading', 'checking'].includes(hwPhase(st));
 export const DEMO_NOTE = 'Demonstration machine and layout (agreed with AEROEX) — not an installation drawing.';
 
 /**
@@ -106,16 +110,24 @@ export function installationPanel(view, store, toast, refit = () => {}, { onOpen
   function renderHardware(st) {
     const H = st.hardware, show = st.stage >= 2;
     hw.hidden = !show; if (!show) return;
-    const d = H && H.data, hs = H && H.state, items = (H && H.items) || [];
-    const key = d ? `${H.mounting}:${items.map((i) => i.id || i.name).join('|')}` : `none:${H && H.mounting}`;
+    const d = H && H.data, hs = H && H.state, items = (H && H.items) || [], S = (H && H.status) || { phase: 'loading' };
+    const key = d && items.length ? `${H.mounting}:${items.map((i) => i.id || i.name).join('|')}` : `${S.phase}:${H && H.mounting}:${Math.ceil(S.done || 0)}`;
     if (key !== hwKey) {
       hwKey = key;
       $('inst-hw-title').textContent = d ? d.title : `Hardware: ${st.mounting.long}`;
       if (!d || !items.length) {
-        const li = document.createElement('li'); li.className = 'hw-row is-flag';
+        // while the hardware loads or its tool access is checked, or when it failed: say which (never a silent wait)
+        const li = document.createElement('li'); li.className = `hw-row ${S.phase === 'error' || S.phase === 'none' ? 'is-flag' : 'is-wait'}`;
         li.innerHTML = '<span class="hw-name"></span><span class="hw-where"></span>';
-        li.querySelector('.hw-name').textContent = d ? 'Loading the hardware\u2026' : 'Fixing hardware for this mounting';
-        li.querySelector('.hw-where').textContent = d ? '' : 'Not yet supplied: to be confirmed by AEROEX.';
+        const [name, where] = {
+          loading: ['Loading the hardware\u2026', ''],
+          checking: ['Checking the tool access\u2026', S.n ? `Bolt ${Math.min(S.n, Math.max(1, Math.ceil(S.done)))} of ${S.n}` : ''],
+          error: ['The fastening animation could not be loaded', `${S.reason || ''} Reload the page.`.trim()],
+          none: ['Fixing hardware for this mounting', 'Not yet supplied: to be confirmed by AEROEX.'],
+          ready: ['Loading the hardware\u2026', ''],
+        }[S.phase] || ['Loading the hardware\u2026', ''];
+        li.querySelector('.hw-name').textContent = name; li.querySelector('.hw-where').textContent = where;
+        li.dataset.phase = S.phase;
         hwList.replaceChildren(li);
       } else {
         hwList.replaceChildren(...items.map((it) => {
