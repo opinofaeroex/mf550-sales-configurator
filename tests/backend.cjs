@@ -38,7 +38,7 @@ function mockApi(opts = {}) {
     if (p === '/auth/v1/logout') return json(route, 204);
     if (p === '/rest/v1/rpc/is_employee') return json(route, 200, st.employee);
     if (p === '/rest/v1/configurations' && m === 'POST') {
-      const keyOk = body.config_key === `MF550-${{ standard: 'STD', pedestal: 'PED', 'offset-pedestal': 'OFFPED', 'side-mount': 'SIDE', 'floor-stand': 'FLOOR', 'machine-stand': 'MACH' }[body.mounting]}-${body.hepa.toUpperCase()}-${body.carbon ? 'C1' : 'C0'}`;
+      const keyOk = body.config_key === `MF550-${{ standard: 'STD', pedestal: 'PED', 'offset-pedestal': 'OFFPED', 'side-mount': 'SIDE', 'floor-stand': 'FLOOR', 'machine-stand': 'MACH' }[body.mounting]}-${body.hepa.toUpperCase()}-${body.carbon ? 'C1' : 'C0'}${body.prefilter ? '-P1' : ''}`;
       if (!keyOk) return json(route, 400, { code: '23514', message: 'violates check constraint' });
       const row = { ...body, id: `cfg-${st.configs.length + 1}`, ref: `CFG-2026-0000${st.configs.length + 1}`, created_at: new Date().toISOString(), created_by: opts.user && opts.user.id, created_by_name: 'Alice Martin' };
       st.configs.unshift(row); return json(route, 201, single ? row : [row]);
@@ -65,6 +65,8 @@ function mockApi(opts = {}) {
     if (p === '/rest/v1/rpc/revoke_share') { const s = st.shares.find((x) => x.id === body.p_share_id); s.revoked_at = new Date().toISOString(); return json(route, 200, s.revoked_at); }
     if (p === '/rest/v1/rpc/get_shared_configuration') {
       const t = body.p_token || '';
+      if (t.startsWith('validpre')) return json(route, 200, { ok: true, configuration: { key: 'MF550-STD-H95-C0-P1', mounting: 'standard', hepa: 'h95', carbon: false, prefilter: true, title: 'Swiss lathe', ref: 'CFG-2026-00009', savedAt: '2026-12-30T10:00:00Z' },
+        link: { expiresAt: new Date(Date.now() + 5 * 864e5).toISOString(), preparedFor: 'Precision Parts Ltd', createdAt: new Date().toISOString() }, video: { file: 'install-standard.mp4', mounting: 'standard' }, contact: { name: 'Alice Martin', email: 'alice@aeroex.com' } });
       if (t.startsWith('valid')) return json(route, 200, { ok: true, configuration: { key: 'MF550-SIDE-H99-C1', mounting: 'side-mount', hepa: 'h99', carbon: true, title: 'Line 3', ref: 'CFG-2026-00007', savedAt: '2026-12-17T10:00:00Z' },
         link: { expiresAt: new Date(Date.now() + 5 * 864e5).toISOString(), preparedFor: 'Precision Parts Ltd' }, contact: { name: 'Alice Martin', email: 'alice@aeroex.com' }, video: { file: 'install-side-mount.mp4', mounting: 'side-mount' } });
       if (t.startsWith('expired')) return json(route, 200, { ok: false, reason: 'expired', expiredAt: '2026-12-10T10:00:00Z' });
@@ -103,6 +105,13 @@ async function open(browser, { page: file = '', hash = '', session = null, api =
   if (videos) await page.route('**/js/config/media.js', (r) => r.fulfill({ contentType: 'text/javascript',
     body: `export const INSTALL_VIDEOS = Object.freeze({ status: '${videos}', reason: 'test' }); export const videosReady = () => INSTALL_VIDEOS.status === 'ready';` }));
   if (session) await page.addInitScript((s) => localStorage.setItem('sb-test-project-auth-token', JSON.stringify(s)), session);
+  await page.addInitScript(() => {   // v1.0 knockout-hole dialog: answered automatically (window.__ko = 'ok' | 'cancel')
+    window.__ko = window.__ko || 'cancel';
+    document.addEventListener('DOMContentLoaded', () => {
+      const d = document.getElementById('ko-dlg'); if (!d) return;
+      new MutationObserver(() => { if (d.open) setTimeout(() => { if (d.open) document.getElementById(window.__ko === 'ok' ? 'ko-ok' : 'ko-cancel').click(); }, 0); }).observe(d, { attributes: true, attributeFilter: ['open'] });
+    });
+  });
   await page.goto(BASE + file + hash);
   return { page, errors, api };
 }
@@ -218,6 +227,43 @@ const ready = (page) => page.waitForFunction(() => window.app && document.getEle
     check(api.st.calls.some((c) => c.p === '/rest/v1/rpc/revoke_share' && c.body.p_share_id === 'sh-1') && errors.length === 0,
       'Saved configurations lists the saved record; its links can be revoked (server function), the list then shows the link as revoked');
     await page.close();
+
+    console.log('\n[B2p] v1.0 Pre-Filtration System: saved, quoted, reopened and shown to the customer');
+    {
+      const { session: sp, user: up } = sessionFor('alice@aeroex.com', 'Alice Martin');
+      const apiP = mockApi({ user: up });
+      const { page: pp, errors: ep } = await open(browser, { session: sp, api: apiP, hash: '#/configure/MF550-STD-H95-C0-P1' });
+      await ready(pp); await pp.waitForFunction(() => document.getElementById('session-chip').textContent === 'Alice Martin', null, { timeout: 20000 });
+      await pp.click('#btn-save'); await pp.click('#dlg-actions .btn-primary');
+      await pp.waitForFunction(() => document.getElementById('dlg-title').textContent === 'Configuration saved');
+      const dlgText = await pp.evaluate(() => document.getElementById('dlg-body').textContent);
+      const s1 = apiP.st.calls.find((c) => c.p === '/rest/v1/configurations' && c.m === 'POST');
+      await pp.keyboard.press('Escape');
+      await pp.click('#btn-quote'); await pp.fill('#f-name', 'Sam Ortiz'); await pp.fill('#f-company', 'Precision Parts Ltd'); await pp.fill('#f-email', 'sam@precision.example'); await pp.click('#dlg-actions .btn-primary');
+      await pp.waitForFunction(() => document.getElementById('dlg-title').textContent === 'Quote request received', null, { timeout: 20000 });
+      const q1 = apiP.st.calls.find((c) => c.p === '/rest/v1/quote_requests' && c.m === 'POST');
+      await pp.keyboard.press('Escape');
+      await pp.evaluate(() => window.app.store.set({ prefilter: false })); await pp.click('#btn-save');
+      const saveBtns = await pp.evaluate(() => [...document.querySelectorAll('#dlg-actions button')].map((b) => b.textContent));
+      await pp.click('#dlg-actions button:nth-child(2)');               // Save as new
+      await pp.waitForFunction(() => document.getElementById('dlg-title').textContent === 'Configuration saved');
+      const s2 = apiP.st.calls.filter((c) => c.p === '/rest/v1/configurations' && c.m === 'POST')[1];
+      await pp.keyboard.press('Escape');
+      await pp.click('#btn-saved'); await pp.waitForSelector('.saved-list li');
+      await pp.click('.saved-list li:last-child .saved-actions button:nth-child(1)');
+      const reopened = await pp.waitForFunction(() => window.app.store.key === 'MF550-STD-H95-C0-P1', null, { timeout: 10000 }).then(() => true, () => false);
+      check(s1 && s1.body.config_key === 'MF550-STD-H95-C0-P1' && s1.body.prefilter === true && s1.body.assets.prefilter && s1.body.assets.prefilter.status === 'pending' && /Pre-Filtration System\s*Included/.test(dlgText)
+        && q1 && q1.body.config_key === 'MF550-STD-H95-C0-P1' && q1.body.prefilter === true,
+        'with the Pre-Filtration System, Save and Request a Quote send it (prefilter: true, key …-P1, its asset "pending"); the confirmation summary lists it');
+      check(saveBtns.includes('Save as new') && s2 && s2.body.config_key === 'MF550-STD-H95-C0' && !('prefilter' in s2.body) && reopened && ep.length === 0,
+        'without it the record is the same as before v1.0 (no prefilter field: saving works before the database migration); a saved record with it opens with it selected');
+      await pp.close();
+      const { page: cp, errors: ce } = await open(browser, { page: 'present.html', hash: '#t=validpre_' + 'a'.repeat(30), api: mockApi({}) });
+      await cp.waitForFunction(() => window.presentation && window.presentation.view, null, { timeout: 60000 });
+      const cs = await cp.evaluate(() => ({ key: document.getElementById('sum-key').textContent, pre: document.getElementById('sum-prefilter').textContent, kits: /M05SIK/.test(document.querySelector('.summary') ? document.querySelector('.summary').textContent : document.body.textContent) }));
+      check(cs.key === 'MF550-STD-H95-C0-P1' && cs.pre === 'Included' && !cs.kits && ce.length === 0, `the customer page shows the shared configuration's Pre-Filtration System (${cs.pre}) and no part numbers`);
+      await cp.close();
+    }
 
     console.log('\n[B2b] installation videos on hold (the shipped state)');
     {

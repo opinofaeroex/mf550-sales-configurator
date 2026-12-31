@@ -24,6 +24,13 @@ async function openPage(context, hash = '') {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   if (process.env.MF550_GLB) await page.route('https://opinofaeroex.github.io/**/*.glb', (r) => r.fulfill({ path: process.env.MF550_GLB, headers: { 'access-control-allow-origin': '*', 'content-type': 'model/gltf-binary' } }));
   await page.route('**/js/config/backend.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const BACKEND = Object.freeze({ url: '', anonKey: '', employeeDomain: 'aeroex.com' });" }));
+  await page.addInitScript(() => {   // v1.0 knockout-hole dialog: answered automatically (window.__ko = 'ok' | 'cancel')
+    window.__ko = window.__ko || 'cancel';
+    document.addEventListener('DOMContentLoaded', () => {
+      const d = document.getElementById('ko-dlg'); if (!d) return;
+      new MutationObserver(() => { if (d.open) setTimeout(() => { if (d.open) document.getElementById(window.__ko === 'ok' ? 'ko-ok' : 'ko-cancel').click(); }, 0); }).observe(d, { attributes: true, attributeFilter: ['open'] });
+    });
+  });
   await page.goto(BASE + hash);
   await page.waitForFunction(() => window.app && document.getElementById('vp-loading').classList.contains('is-done'), null, { timeout: 120000 });
   return { page, errors };
@@ -94,13 +101,15 @@ async function openPage(context, hash = '') {
       const st = f.state(), card = { title: document.getElementById('flt-title').textContent, disc: document.getElementById('flt-disclaimer').textContent };
       const steps = st.steps.map((x) => ({ id: x.id, pct: /\d+ ?%/.test(x.text.replace(/\b(95|99)% ?(HEPA|,)/g, '')), cite: !!x.cite }));
       const hepaTop95 = s.parts.hepa.max.y;
-      return { stats: JSON.parse(JSON.stringify(s.stats)), d, out, inside, steps, card, pool: s.st.length, draws: s.points.parent ? 1 : 0, hepaTop95, tagHepa: f.tags.items.get('flt:hepa').title };
+      const sum = (o) => Object.values(o).reduce((x, y) => x + y, 0), stats = JSON.parse(JSON.stringify(s.stats));
+      stats.caught = { stage1: sum(stats.caught.stage1), stage2: sum(stats.caught.stage2), hepa: sum(stats.caught.hepa) };   // v1.0: per contaminant
+      return { stats, d, out, inside, steps, card, pool: s.st.length, draws: s.points.parent ? 1 : 0, hepaTop95, tagHepa: f.tags.items.get('flt:hepa').title };
     });
     check(F.stats.caught.stage1 > 50 && F.stats.caught.stage2 > 20 && F.stats.caught.hepa > 10 && F.d.before > F.d.middle && F.d.middle > F.d.after,
       `particles caught at Filter Stage 1 (${F.stats.caught.stage1}), Filter Stage 2 (${F.stats.caught.stage2}) and the HEPA filter (${F.stats.caught.hepa}); moving particles per metre fall stage by stage (${F.d.before.toFixed(0)} → ${F.d.middle.toFixed(0)} → ${F.d.after.toFixed(0)})`);
     check(F.out === 0 && F.inside > 300, `inside the unit all ${F.inside} particles stay within its walls (in the cross-section of each part of the air path)`);
-    check(F.steps.map((s) => s.id).join() === 'inlet,stage1,stage2,impeller,hepa,outlet' && F.tagHepa === 'HEPA Filter 95%' && F.steps.filter((s) => s.pct).every((s) => (s.id === 'stage1' || s.id === 'stage2') && !s.cite) && /not an airflow or efficiency simulation/.test(F.card.disc),
-      'unit view: Inlet → Filter Stage 1 (Innovative Mechanical Element) → Filter Stage 2 (Demister Element) → Motorized Impeller → HEPA Filter 95% → Clean Air Outlet; percentages only in AEROEX\u2019s own product-page sentences of Stage 1 and 2 (no source line since v0.8, as asked); the card says it is an illustration');
+    check(F.steps.map((s) => s.id).join() === 'inlet,stage1,stage2,impeller,fibrebed,hepa,outlet' && F.tagHepa === 'HEPA Filter - High Efficiency Filter' && F.steps.filter((s) => s.pct).every((s) => (s.id === 'stage1' || s.id === 'stage2') && !s.cite) && /not an airflow or efficiency simulation/.test(F.card.disc),
+      'unit view (v1.0 stages): Inlet → Filter Stage 1 (Mechanical Element) → Filter Stage 2 (Demister Element) → Motorized Impeller → Filter Stage 3 (Fibrebed, model pending) → HEPA Filter - High Efficiency Filter → Clean Air Outlet; percentages only in AEROEX\u2019s own technology-sheet sentences of Stage 1 and 2; the card says it is an illustration');
     check(F.pool === 2600 && F.draws === 1 && F.stats.updateMs < 6, `one draw call, a fixed pool of ${F.pool} particles, update ${F.stats.updateMs.toFixed(2)} ms per step`);
     const C = await page.evaluate(async () => {
       const a = app, f = a.filtration, s = f.sim, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -121,7 +130,7 @@ async function openPage(context, hash = '') {
       f.setParticles(false); r.hide = !s.points.visible; f.setParticles(true);
       // HEPA option change while open: the path and the labels follow
       a.store.set({ hepa: 'h99' }); await a.product.ready; await wait(300);
-      r.h99 = { top: s.parts.hepa.max.y, tag: f.tags.items.get('flt:hepa').title, step: f.steps.find((x) => x.id === 'hepa').title };
+      r.h99 = { top: s.parts.hepa.max.y, tag: f.tags.items.get('flt:hepa').sub, step: f.steps.find((x) => x.id === 'hepa').sub };
       // carbon selected (v0.9: drawn on the HEPA filter, a step of its own, the air leaves through its canisters)
       a.store.set({ carbon: true }); await a.product.ready; await wait(300);
       r.carbon = { note: document.getElementById('flt-carbon').textContent, hidden: document.getElementById('flt-carbon').hidden, slot: a.product.inspect().slots.carbon, steps: f.steps.map((x) => x.id).join(), zone: f.sim.nodes.some((n) => n.zone === 'carbon') };
@@ -130,7 +139,7 @@ async function openPage(context, hash = '') {
     });
     check(C.pause && C.resume && C.goto && C.next && C.prev && C.replay && C.reset && C.speed, 'controls: Play / Pause / Resume, Next / Previous, a step chosen directly, Replay, Reset and the speed all act on the illustration');
     check(C.xray && C.section && C.off && C.hide, 'inside views: X-ray (translucent enclosure), Section (front half cut away) and back to solid; the particles can be hidden');
-    check(Math.abs(C.h99.top - F.hepaTop95) > 0.09 && C.h99.tag === 'HEPA Filter 99%' && C.h99.step === 'HEPA Filter 99%',
+    check(Math.abs(C.h99.top - F.hepaTop95) > 0.09 && /^99% · 14\.25 × 14\.25 × 8 in$/.test(C.h99.tag) && /^99% · /.test(C.h99.step),
       `follows the configuration: HEPA 99% — the air path now ends at the top of the 8 in filter (${(C.h99.top * 1000).toFixed(0)} vs ${(F.hepaTop95 * 1000).toFixed(0)} mm), labels renamed`);
     check(C.carbon.hidden && C.carbon.slot === 'carbon-unit' && /hepa,carbon,outlet/.test(C.carbon.steps) && C.carbon.zone, `Carbon Filter Unit selected (v0.9): drawn on the HEPA filter, its own step after the HEPA filter (${C.carbon.steps}), the air path goes through its canisters`);
     const M = await page.evaluate(async () => {
@@ -144,7 +153,7 @@ async function openPage(context, hash = '') {
       r.after = { active: f.active, install: a.install.active, particles: !!s.points.parent, copies, tags: Object.keys(a.tags.positions()).filter((k) => k.startsWith('flt:')).length };
       return r;
     });
-    check(M.install && M.steps === 'source,inlet,stage1,stage2,impeller,hepa,outlet' && M.srcBelowRoof && M.opening && M.machineXray,
+    check(M.install && M.steps === 'source,inlet,stage1,stage2,impeller,fibrebed,hepa,outlet' && M.srcBelowRoof && M.opening && M.machineXray,
       `with the CNC machine: mist and smoke start inside the machine enclosure (translucent), travel to the installation opening and up into the unit${M.install && M.srcBelowRoof && M.opening && M.machineXray ? '' : ' ' + JSON.stringify(M)}`);
     check(!M.after.active && !M.after.install && !M.after.particles && M.after.copies === 0 && M.after.tags === 0, 'Exit: back to the product view — no particles, no labels, every material restored');
 
@@ -160,7 +169,7 @@ async function openPage(context, hash = '') {
       document.querySelector('.hs-lock').click(); await until(() => h.state.door === 1); a.viewer.render();
       const doorTurned = new a.THREE.Euler().setFromQuaternion(door.quaternion).z, boltHidden = !bolt.visible, v1 = vis();
       document.querySelector('.hs[data-hs="stage1"]').click(); await until(() => h.state.stage1 === 1); a.viewer.render(); await wait(100);
-      const slid = drawer.position.x - p0, panel = !document.querySelector('.hs-panel').hidden && /Innovative Mechanical Element/.test(document.querySelector('.hs-panel b').textContent);
+      const slid = drawer.position.x - p0, panel = !document.querySelector('.hs-panel').hidden && /Mechanical Element/.test(document.querySelector('.hs-panel b').textContent);
       const clamp = u.getObjectByName('n165'), c0 = clamp.position.y, hepa = a.product.slots.hepa.object, f0 = hepa.position.y;
       document.querySelector('.hs[data-hs="hepa"]').click(); await until(() => h.state.hepa === 1); a.viewer.render();
       const lifted = { clamp: clamp.position.y - c0, filter: hepa.position.y - f0 };

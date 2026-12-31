@@ -1,11 +1,11 @@
 # Mist-Fit 550 — Sales Configurator (AEROEX Technologies)
 
 Internal sales tool for the AEROEX sales department: configure the Mist-Fit 550 (6 mounting options × HEPA 95 % / 99 % ×
-Carbon Filter Unit yes / no = 24 configurations), see it in 3D, click any part to identify it, play its five-stage
+Carbon Filter Unit yes / no × Pre-Filtration System yes / no = 48 configurations), see it in 3D, click any part to identify it, play its five-stage
 installation on a CNC lathe, view it in AR, save it, request a quote and share a 7-day read-only presentation with a
 customer. (Sending the installation video is built but **on hold** while the videos are revised.)
 
-**Version 0.9.0.** Live: <https://opinofaeroex.github.io/mf550-sales-configurator/>
+**Version 1.0.0.** Live: <https://opinofaeroex.github.io/mf550-sales-configurator/>
 
 ## Status
 
@@ -13,7 +13,16 @@ customer. (Sending the installation video is built but **on hold** while the vid
 
 | Function | Status | Notes |
 | --- | --- | --- |
-| 6 mountings, HEPA 95 / 99 %, carbon yes / no, 24 keys (`MF550-OFFPED-H99-C1`), address `#/configure/<key>`, Reset | **Tested** | |
+| 6 mountings, HEPA 95 / 99 %, carbon yes / no, pre-filtration yes / no (v1.0), 48 keys (`MF550-OFFPED-H99-C1`, `…-P1` with pre-filtration), address `#/configure/<key>`, Reset | **Tested** | the 24 earlier keys are unchanged (no pre-filtration) |
+| Pre-Filtration System option (v1.0): in the configuration state, key, summary, saved configurations, quote requests, customer page and the filtration steps | **Tested** (controls, address, summary, filtration steps, save / quote / reopen payloads against a simulated API, database constraint) | **no CAD supplied**: nothing is drawn ("3D model to follow"); needs the database migration `20261230000000_prefilter_option.sql` on the live project before a configuration with it can be saved |
+| Knockout-hole preparation (v1.0): "Installation Preparation – CNC Knockout Hole" before every new installation (View Installation, a base change); nothing plays until "Understood – Continue" | **Tested** | separate from the installation timeline |
+| Blue turning arrow (v1.0): on every bolt of all six bases the tool holds still on the fastener while a blue arrow turns around it (clockwise from the tool side); the fastener lights up when seated | **Tested** (all fasteners of all six bases: arrow on the axis, sense, tool still, bolt seated) | fastening positions and quantities unchanged |
+| Machine X-ray during the base-to-roof stage (v1.0): Standard, Pedestal, Offset Pedestal, Machine Stand | **Tested** | materials restored afterwards |
+| Machine Stand to the machine roof (v1.0): 6 hex bolts 1/4-20 through the stand's foot holes, sealing washers and hex nuts inside the machine; then its tray is set on the stand top and bolted | **Tested** (hole positions from the kit CAD, order, tray placement) | from the drawing "Installation, MF-550-201-N with Adjustable Stand"; its machine adaptor, hose clamps and chip strainer have no CAD (named, not drawn) |
+| Filtration after the installation (v1.0): a whole installation played to its end goes straight on to the filtration demonstration (pathway, every stage, outlet); a new base resets both | **Tested** (three bases; playing one stage alone does not start it) | |
+| Three contaminants (v1.0): brown metal shavings caught at Stage 1; yellow coolant caught at Stage 2 with exactly 1 in 10 draining back to the machine ("Condensate coolant draining back"); grey fine contaminants caught in the HEPA filter; blue clean air | **Tested** (all six bases: capture stages, the 10 % share, nothing past its stage, nothing in the outlet, same sequence after a restart) | an illustration, not an airflow or efficiency simulation |
+| Access door and door frame out of the way of filter stages 1 and 2 (v1.0) | **Tested** | shown again when the drawers are back |
+| Customer-facing texts (v1.0): no drawing titles, part numbers or internal notes on screen; HEPA title "HEPA Filter - High Efficiency Filter" | **Tested** (every stage of every base, panels, labels) | part numbers stay in the data files, saved records and this README |
 | 3D view: Mist-Fit 550 CAD on the six AEROEX kit bases, seated on the 8 clip nuts | **Tested** | |
 | Mounting cards: all six in one row, no vertical scrolling | **Tested** at 8 window sizes | the row could be squeezed by the grid on short windows (the scrollbar in the "Corrections" screenshot) |
 | Component labels: click or tap the CNC machine ("CNC Machine"), the base (its mounting name), any of the 231 unit parts (names from the assembly app), the HEPA filter (with the selected option), the Carbon Filter Unit | **Tested** (mouse and touch) | highlight + label with a leader that follows the part when the camera or the part moves; empty space clears it |
@@ -43,8 +52,11 @@ customer. (Sending the installation video is built but **on hold** while the vid
 | Input | Needed for |
 | --- | --- |
 | Confirmation that the Carbon Filter Unit (M05SAF-0218-XB) sits on the HEPA filter as drawn, and how it is held (the filter clamp is not drawn with it); what the 8 small parts 099MHM-0001 are (only the part number is in the STEP; not labelled separately) | Carbon in 3D, AR |
-| How the Floor Stand is fixed to the floor and the Machine Stand to the machine | Their base-to-site fastening step |
-| Drawings for the Offset Pedestal and the two stands (the closest drawings are used, as agreed) | Confirming those base fixings |
+| How the Floor Stand is fixed to the floor | Its base-to-site fastening step |
+| CAD of the Pre-Filter Box (Pre-Filtration System) and its position (between the base and the unit, per the technology sheet) | Drawing it, its filtration stage in the particle view, the installation with it |
+| CAD of the Depth Loading Fibrebed Filter (Filter Stage 3) and its position under the HEPA filter | Drawing it; the grey particles are caught at the HEPA filter until then |
+| CAD of the Machine Stand's machine adaptor 6", hose, 2 hose clamps and chip strainer (on the Adjustable Stand drawing); the drawing shows a 6 in adaptor while the demonstration hose is 4 in (the tray collar) | Drawing the hose connection |
+| Drawings for the Offset Pedestal and the Floor Stand tray (the closest drawings are used, as agreed) | Confirming those base fixings |
 | Bolt lengths of the installation drawings (drawn 3/4 in, as the unit CAD's bolt) | Exact bolt lengths in the animation |
 | How the 2 unit bolts on the wall side of the Side Mount are reached (22 mm between tray flange and wall plate: no room for the supplied drill or ratchet) | A tool for those 2 bolts (turned by hand in the animation now) |
 | How the 4 in HEPA 95 % filter is held down (the unit CAD's Filter Clamp is set for the 8 in filter: 100 mm gap) | A correct clamp position for the 95 % option |
@@ -72,6 +84,7 @@ npm test                                     # catalog, 24 configurations, bases
 npm run test:v07                             # rendering, filtration view, website interactions, touch
 npm run test:v08                             # layout, large view on base pick, materials up close, drill fastening on all six bases, filtration in operation
 npm run test:v09                             # hardware on every deployment, carbon filter on the HEPA filter, restart on a base change, impeller, isometric installation view
+npm run test:v10                             # knockout warning, blue turning arrow, roof X-ray, Machine Stand roof fixing, filtration after the installation, three contaminants, door, pre-filtration option, texts
 npm run test:backend                         # sign-in, save / update, quote, SEND VIDEO, links, customer page (simulated Supabase API)
 MF550_VIDEOS=<folder> npm run test:media     # videos on hold (or, when released, the six files: ffprobe, frames, playback), USDZ, AR fallback
 npm run test:db                              # database rules on a throw-away PostgreSQL 15+
@@ -119,6 +132,38 @@ minute. To connect the backend, fill in `js/config/backend.js` with the project 
 | `js/sim/Filtration.js`, `js/sim/Cutaway.js`, `js/ui/filtration.js` | Filtration illustration (particles, air path from the CAD), X-ray / Section, presentation and controls |
 | `js/ui/hotspots.js`, `js/ui/tags.js` | aeroex.com hotspots and the expanded 3D view; labels pinned in 3D |
 | `tests/` | `smoke.cjs`, `v07.cjs`, `v08.cjs`, `v09.cjs`, `backend.cjs`, `media.cjs` |
+
+## Installation preparation, turning arrow, filtration and pre-filtration (v1.0)
+
+- **Knockout hole.** Every new installation (View Installation, or a base change while it is open) starts with the
+  "Installation Preparation – CNC Knockout Hole" dialog; nothing plays until "Understood – Continue", which plays the
+  installation from stage 1. Cancel leaves it paused (Play asks again). The dialog is not part of the timeline.
+- **Turning arrow.** `Fastening.js`: the tool travels, engages and holds still; a blue 270° arrow turns around the bolt
+  head (or the nut, when it is turned from inside the machine) for the length of the drive, clockwise seen from the tool
+  side (right-hand thread; the bolt and nut turn in the tightening sense too — they turned the other way before). The
+  fastener flashes once when seated. The ratchet no longer swings (its swing is still checked for room).
+- **X-ray.** `data/hardware/<mounting>.json` `xray: true` on the joints bolted through the roof: the machine turns
+  translucent for the whole "Mounting base" stage and back over the first 0.6 s of the next one.
+- **Machine Stand.** `pipeline/base_fixings.py` measures the 6 foot holes of the two brackets (M05SUB-0163-XB, Ø 7.14 mm)
+  into `holes.json` (`machine-stand.stand`); the joint `stand` (washers under the nuts, nuts inside the machine) comes
+  first; the tray and its collar are hidden until then and lowered onto the stand top (`placeAfter`, `parts`).
+- **Filtration after the installation.** `InstallationView.onComplete` fires when a whole installation played from
+  stage 1 reaches its end; the app opens the filtration view in machine mode with `fromInstall` (overview step that
+  moves on, then every step to the outlet). A base change then closes it and restarts the installation.
+- **Particles.** `sim/Filtration.js`: kinds METAL (brown), COOLANT (yellow), FINE (grey), CLEAN (blue); a fixed
+  20-particle kind sequence and a coolant counter (every 10th drains) with a seeded random sequence restarted with the
+  illustration; capture stage by kind (`CAPTURE`); the condensate collects at the front wall of Stage 1 and runs down to
+  just inside the machine opening; `stats` per contaminant, `leaks` (always 0) and `census()` for the tests.
+- **Stages.** Filtration steps and labels follow the technology sheet: Stage 1 Mechanical Element, Stage 2 Demister
+  Element, Stage 3 Fibrebed (model pending, not drawn), HEPA Filter - High Efficiency Filter, Carbon Filter Unit,
+  Pre-Filtration System (option, model pending).
+- **Pre-Filtration System.** `PREFILTER` in the catalog; key suffix `-P1`; slot `prefilter` stays empty (asset
+  `prefilter-box` pending). The browser sends `prefilter` only when it is chosen, so saving without it works before the
+  database migration `supabase/migrations/20261230000000_prefilter_option.sql` is applied.
+- **Door.** `ui/hotspots.js`: while a filter drawer is out, the access door and the door frame (n158, the plate in front
+  of the drawers) are hidden.
+- **Texts.** Stage texts, hardware panel, labels, summary and filtration steps carry no drawing titles, part numbers or
+  internal notes (`plain()` filters data sentences); the data files keep them.
 
 ## Carbon filter, installation restart, impeller and isometric view (v0.9)
 

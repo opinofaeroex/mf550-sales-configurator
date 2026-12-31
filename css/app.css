@@ -189,6 +189,12 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 .dlg-summary div { display: flex; justify-content: space-between; gap: 12px; } .dlg-summary dt { color: var(--text-3); } .dlg-summary dd { margin: 0; font-weight: 600; text-align: right; }
 .dlg-summary code, .saved-main code { font: 600 12px var(--mono); color: var(--blue-2); }
 .dlg-status { margin: 10px 0 2px; font-size: 13px; color: var(--text-2); } .dlg-status.is-ok { color: #8fd3a8; } .dlg-status.is-error { color: #ffb4a8; }
+.ko-dlg { width: min(540px, calc(100vw - 32px)); }
+.ko-head { display: flex; align-items: center; gap: 12px; padding: 18px 20px 4px; }
+.ko-head h2 { margin: 0; font-size: 18px; line-height: 1.25; }
+.ko-ico { width: 30px; height: 30px; flex: none; fill: none; stroke: #ffc65c; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.ko-text { margin: 8px 20px 6px; font-size: 14.5px; line-height: 1.55; color: var(--text-2); }
+.ko-dlg .dlg-actions { padding: 14px 20px 18px; }
 .dlg-big { margin: 6px 0; font: 700 24px/1.2 var(--mono); color: var(--blue-2); }
 .share-url { width: 100%; font: 13px var(--mono); color: var(--text); background: rgba(6, 14, 28, .8); border: 1px solid var(--line-2); border-radius: 8px; padding: 9px 10px; }
 .saved-list, .link-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -337,7 +343,7 @@ body.has-expanded { overflow: hidden; }
 .vp-exit svg { width: 15px; height: 15px; stroke: #fff; stroke-width: 2; fill: none; }
 .viewport.is-expanded .inst-card, .viewport.is-expanded .flt-card, .viewport.is-expanded .vp-pending { top: calc(66px * var(--u)); }
 .viewport.is-expanded .inst-card { max-height: calc(100% - calc(150px * var(--u))); }
-@media (max-width: 1500px) { .xbar .mcard span { display: none; } .xbar .mcard { padding: calc(3px * var(--u)) calc(6px * var(--u)); } }
+@media (max-width: 1720px) { .xbar .mcard span { display: none; } .xbar .mcard { padding: calc(3px * var(--u)) calc(6px * var(--u)); } }
 @media (max-width: 900px) { .xopt-label, .xkey { display: none; } }
 
 /* installation: hardware grouped by joint (the current stage's joint highlighted) */

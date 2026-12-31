@@ -16,5 +16,6 @@ $PSQL -c "create database t" >/dev/null
 $PSQL -d t -f supabase/tests/00_supabase_emulation.sql >/dev/null
 $PSQL -d t -c "create extension pgcrypto with schema extensions" >/dev/null
 $PSQL -d t -f supabase/migrations/20261217000000_sales_configurator.sql >/dev/null
+for f in $(ls supabase/migrations/*.sql | sort | tail -n +2); do $PSQL -d t -f "$f" >/dev/null; done
 $PSQL -d t -f supabase/tests/10_rls_and_functions.sql -At -F ' ' | tail -1 | { read p n; echo "database tests: $p/$n passed"; [ "$p" = "$n" ]; }
 $PSQL -d t -At -c "select name from t.results order by n" | sed 's/^/  ✓ /'

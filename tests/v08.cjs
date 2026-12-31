@@ -27,6 +27,13 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); else if (m.text().startsWith('[hardware]')) console.log(`    (page) ${m.text()}`); });
   if (process.env.MF550_GLB) await page.route('https://opinofaeroex.github.io/**/*.glb', (r) => r.fulfill({ path: process.env.MF550_GLB, headers: { 'access-control-allow-origin': '*', 'content-type': 'model/gltf-binary' } }));
   await page.route('**/js/config/backend.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const BACKEND = Object.freeze({ url: '', anonKey: '', employeeDomain: 'aeroex.com' });" }));
+  await page.addInitScript(() => {   // v1.0 knockout-hole dialog: answered automatically (window.__ko = 'ok' | 'cancel')
+    window.__ko = window.__ko || 'cancel';
+    document.addEventListener('DOMContentLoaded', () => {
+      const d = document.getElementById('ko-dlg'); if (!d) return;
+      new MutationObserver(() => { if (d.open) setTimeout(() => { if (d.open) document.getElementById(window.__ko === 'ok' ? 'ko-ok' : 'ko-cancel').click(); }, 0); }).observe(d, { attributes: true, attributeFilter: ['open'] });
+    });
+  });
   await page.goto(BASE + hash);
   await page.waitForFunction(() => window.app && document.getElementById('vp-loading').classList.contains('is-done'), null, { timeout: 120000 });
   return { page, errors };
@@ -141,15 +148,16 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
     check(mat.front.sd < 8 && mat.side.sd < 8 && mat.front.mean > 120,
       `close range (0.36 m) on the powder-coated panels: even surface, no speckle (luminance spread ${mat.front.sd.toFixed(1)} / ${mat.side.sd.toFixed(1)} of 255 over 120 × 120 px; v0.7 showed blotches: the procedural normal was scaled by the mesh's de-quantisation factor)`);
     check(mat.frame && mat.frameL > 0.5 && mat.frameMetal < 0.6, `HEPA filter (top filter, ex Fibre Bed) sides: light galvanised frame (luminance ${mat.frameL.toFixed(2)}, metalness ${mat.frameMetal}) instead of near-black on the black stage; geometry unchanged`);
-    check(!/source|aeroex\.com/i.test(mat.box1 + mat.box2) && /Innovative Mechanical Element/.test(mat.box1) && /Demister Element/.test(mat.box2) && mat.cites.every((c) => !c) && mat.names.join() === 'Innovative Mechanical Element,Demister Element',
-      `Filter Stage 1 and 2: name and description kept, no "Source: aeroex.com" line (hotspot panels and filtration steps; removed from the data)${/Innovative/.test(mat.box1) && /Demister/.test(mat.box2) ? '' : ' ' + JSON.stringify([mat.box1, mat.box2])}`);
+    check(!/source|aeroex\.com/i.test(mat.box1 + mat.box2) && /Mechanical Element/.test(mat.box1) && /Demister Element/.test(mat.box2) && mat.cites.every((c) => !c) && mat.names.join() === 'Mechanical Element,Demister Element',
+      `Filter Stage 1 and 2: name and description kept, no "Source: aeroex.com" line (hotspot panels and filtration steps; removed from the data)${/Mechanical/.test(mat.box1) && /Demister/.test(mat.box2) ? '' : ' ' + JSON.stringify([mat.box1, mat.box2])}`);
 
     // ----------------------------------------------------------------------------------------------------------------
     const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     if (!ONLY || ONLY.includes('F')) {
     console.log('\n[F] fastening with the drill: six bases');
     await page.evaluate(async () => { app.expanded.set(true, { animate: false }); await app.install.enter(); await app.install.hardwareReady; });
-    const want = { standard: 4, pedestal: 8, 'offset-pedestal': 8, 'side-mount': 9, 'floor-stand': 4, 'machine-stand': 4 };
+    // stage 3's first joint: the base to the machine (v1.0 Machine Stand: its 6 feet to the roof; its tray joint follows)
+    const want = { standard: 4, pedestal: 8, 'offset-pedestal': 8, 'side-mount': 9, 'floor-stand': 4, 'machine-stand': 6 };
     const F = [];
     for (const m of BASES) {
       F.push(await page.evaluate(async (m) => {
@@ -264,14 +272,15 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
       const sim = a.filtration.sim; a.filtration.pause();
       const zone = await (await fetch('data/installation/machining-zone.json')).json(), zc = new T.Vector3(...zone.centre), zh = new T.Vector3(...zone.half).addScalar(0.12);
       // newly spawned particles: where are they?
-      for (const p of sim.st) p.alive = false; sim.stats.emitted = 0;
+      for (const p of sim.st) p.alive = false;
       sim.step(1 / 30); sim.upload();
       let born = 0, inZone = 0; const v = new T.Vector3();
       for (let i = 0; i < sim.st.length; i++) { if (!sim.st[i].alive) continue; born++; v.fromArray(sim.pos, i * 3); if (Math.abs(v.x - zc.x) < zh.x && Math.abs(v.y - zc.y) < zh.y + 0.1 && Math.abs(v.z - zc.z) < zh.z) inZone++; }
       // run 20 s of illustration time
       for (let i = 0; i < 600; i++) { sim.step(1 / 30); }
       sim.upload();
-      const st = JSON.parse(JSON.stringify(sim.stats));
+      const S = JSON.parse(JSON.stringify(sim.stats));            // v1.0 statistics (per contaminant) in the v0.8 shape
+      const st = { metal: { emitted: S.emitted.metal, stage1: S.caught.stage1.metal, stage2: S.caught.stage2.metal, hepa: S.caught.hepa.metal, escaped: S.escaped.metal }, drained: S.drain.started, drainedOut: S.drain.out };
       // a draining droplet moves down the path
       const d = sim.st.find((p) => p.alive && p.caught && p.drain && p.age > p.dwell); let down = false;
       if (d) { const s0 = d.s; sim.step(0.1); down = d.s < s0; }
@@ -283,8 +292,8 @@ async function openPage(browser, viewport, hash = '#/configure/MF550-STD-H95-C0'
     const mcaught = P.st.metal.stage1 + P.st.metal.stage2 + P.st.metal.hepa;
     check(P.born > 0 && P.inZone === P.born, `every new particle starts in the machine's cutting zone (behind the door window of the demonstration machine: ${P.inZone}/${P.born}) — none at the handles or outside the machine`);
     check(P.st.metal.emitted > 100 && P.st.metal.stage1 > 0.85 * mcaught && P.st.metal.escaped === 0,
-      `small metal fines (silver, glinting, smaller than droplets) are carried with the air and caught: ${P.st.metal.stage1} at stage 1, ${P.st.metal.stage2} at stage 2, ${P.st.metal.hepa} at the HEPA filter, ${P.st.metal.escaped} through (of ${P.st.metal.emitted})`);
-    check(P.st.drained > 0 && P.st.drainedOut > 0 && P.down, `liquid caught on the stage 1 and 2 elements drains back through the inlet into the machine (${P.st.drained} droplets drained, ${P.st.drainedOut} back in the machine; amber, along the walls)`);
+      `metal shavings (v1.0: brown, the largest) are carried with the air and caught: ${P.st.metal.stage1} at stage 1, ${P.st.metal.stage2} at stage 2, ${P.st.metal.hepa} at the HEPA filter, ${P.st.metal.escaped} through (of ${P.st.metal.emitted})`);
+    check(P.st.drained > 0 && P.st.drainedOut > 0 && P.down, `condensate coolant caught on the stage 1 element drains back through the inlet into the machine (${P.st.drained} droplets drained, ${P.st.drainedOut} back in the machine; along the front wall)`);
     check(P.still && P.noPick, 'paused: the particles stand still; the particles never take a click (raycast off)');
     check(P.upd < 3, `particle update ${P.upd.toFixed(2)} ms per step (2,600 particles + 260 tracers, one draw call)`);
 

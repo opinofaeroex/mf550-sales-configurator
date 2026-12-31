@@ -24,6 +24,15 @@ select t.ok('employee check: Google @aeroex.com', public.is_employee());
 insert into public.configurations (config_key, mounting, hepa, carbon, title, assets)
   values ('MF550-OFFPED-H99-C1', 'offset-pedestal', 'h99', true, 'Line 3 lathe', '{"base":"base-offset-pedestal","kits":["M05SIK-0008-XA"]}');
 select t.ok('saved configuration gets a CFG reference', (select ref like 'CFG-____-0000_' from public.configurations limit 1));
+-- v1.0 pre-filtration: "-P1" keys with the option; keys without it unchanged (no option)
+select t.ok('a configuration saved before v1.0 has no pre-filtration', (select not prefilter from public.configurations where config_key = 'MF550-OFFPED-H99-C1'));
+insert into public.configurations (config_key, mounting, hepa, carbon, prefilter, title) values ('MF550-STD-H95-C0-P1', 'standard', 'h95', false, true, 'Pre-filter');
+select t.ok('a configuration with the Pre-Filtration System is saved with its -P1 key', (select prefilter from public.configurations where config_key = 'MF550-STD-H95-C0-P1'));
+do $$ begin
+  insert into public.configurations (config_key, mounting, hepa, carbon, prefilter) values ('MF550-STD-H95-C0', 'standard', 'h95', false, true);
+  perform t.ok('the pre-filtration choice must match the key', false);
+exception when check_violation then perform t.ok('the pre-filtration choice must match the key', true); end $$;
+delete from public.configurations where config_key = 'MF550-STD-H95-C0-P1';
 do $$ begin
   insert into public.configurations (config_key, mounting, hepa, carbon) values ('MF550-STD-H95-C0', 'pedestal', 'h95', false);
   perform t.ok('a key that does not match the selection is refused', false);
@@ -117,6 +126,7 @@ select t.ok('customer sees the configuration and nothing internal', (select
   (j -> 'configuration' ->> 'key') = 'MF550-OFFPED-H99-C1' and (j -> 'contact' ->> 'email') = 'alice@aeroex.com'
   and not (j -> 'configuration') ? 'notes' and not (j -> 'configuration') ? 'assets' and not (j -> 'configuration') ? 'created_by'
   and not j ? 'share_id' from (select public.get_shared_configuration(token) j from tok) x));
+select t.ok('the customer page gets the pre-filtration choice (none for this configuration)', (select (j -> 'configuration' ->> 'prefilter') = 'false' from (select public.get_shared_configuration(token) j from tok) x));
 select t.ok('the customer page gets the video file of its mounting', (select (j -> 'video' ->> 'file') = 'install-offset-pedestal.mp4' from (select public.get_shared_configuration(token) j from tok) x));
 select t.ok('a wrong token is rejected', (public.get_shared_configuration('x' || repeat('y', 40)) ->> 'reason') = 'invalid');
 do $$ declare k text; begin select token into k from tok; perform public.share_video(k); perform t.ok('customers cannot call the video-signing function directly', false);

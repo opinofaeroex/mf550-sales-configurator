@@ -26,8 +26,9 @@ this GitHub repository with **Deploy to production** on `main` and **Working dir
 to `main` applies new migrations from `supabase/migrations`, creates the bucket and deploys the Edge Function declared
 in `supabase/config.toml`. Nothing to paste by hand.
 
-Without the GitHub integration: paste `supabase/migrations/20261217000000_sales_configurator.sql` into **SQL Editor**
-and **Run**, or with the Supabase CLI:
+Without the GitHub integration: paste the files of `supabase/migrations` into **SQL Editor** in order and **Run**
+each (`20261217000000_sales_configurator.sql`, then `20261230000000_prefilter_option.sql` — v1.0, the Pre-Filtration
+System option: a `prefilter` column, keys ending in `-P1`; earlier rows unchanged), or with the Supabase CLI:
 
 ```bash
 supabase link --project-ref <project-ref>

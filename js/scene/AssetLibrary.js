@@ -27,16 +27,18 @@ export class AssetLibrary {
   async instance(id) {
     if (!this.available(id)) return null;
     if (!this.templates.has(id)) {
-      const url = await this.resolveUrl(ASSETS[id]);
-      if (!url) throw new Error(`no source for asset ${id}`);
-      this.loads++;
+      // the promise is stored at once (before the URL is resolved), so two requests at the same moment share one load
       const kind = ASSETS[id].kind;
-      this.templates.set(id, Promise.all([this.loader.loadAsync(url), kind === 'product' && this.materials ? this.materials.loadUnitClasses(`${this.base}data/components/materials.json`) : null]).then(([g]) => {
+      this.templates.set(id, (async () => {
+        const url = await this.resolveUrl(ASSETS[id]);
+        if (!url) throw new Error(`no source for asset ${id}`);
+        this.loads++;
+        const [g] = await Promise.all([this.loader.loadAsync(url), kind === 'product' && this.materials ? this.materials.loadUnitClasses(`${this.base}data/components/materials.json`) : null]);
         const root = g.scene; root.name = `asset:${id}`;
         root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         if (this.materials) this.materials.apply(root, kind);       // physically based display materials (Materials.js)
         return root;
-      }).catch((err) => { this.templates.delete(id); throw err; }));
+      })().catch((err) => { this.templates.delete(id); throw err; }));
     }
     const tpl = await this.templates.get(id);
     const inst = tpl.clone(true);

@@ -48,10 +48,10 @@ export function timeline(durations = STAGES.map((s) => s.dur)) {
 export function captions(mounting, place) {
   const m = mountingOf(mounting), surface = place.surface === 'roof' ? 'on the machine roof' : place.surface === 'floor' ? 'on the floor beside the machine' : 'on the right end wall';
   return [
-    'The CNC lathe as supplied: nothing fitted yet.',
-    `Installation location: Ø ${place.opening.diameterMm} mm opening in the ${place.opening.surface}.`,
-    `${m.long} (kit ${m.kits.join(' + ')}) placed ${surface}${place.hose ? ', hose to the opening' : ''}.`,
-    'Mist-Fit 550 lowered into the tray: 8 screws into its clip nuts.',
+    'The CNC machine before the installation: nothing fitted yet.',
+    `Installation location: the knockout hole (Ø ${place.opening.diameterMm} mm) in the ${place.opening.surface}.`,
+    `${m.long} placed ${surface}${place.hose ? ', hose to the opening' : ''}.`,
+    'Mist-Fit 550 lowered into the tray: 8 bolts into its clip nuts.',
     `${m.long} installation complete.`,
   ];
 }
@@ -164,9 +164,9 @@ function overlay(ctx, { part, u, T, tl, caps, m, logo, W, H }) {
     ctx.fillStyle = '#5aa6ff'; ctx.font = `700 ${19 * k}px ${FONT}`;
     ctx.fillText(part.id === 'title' ? 'AEROEX TECHNOLOGIES · INSTALLATION' : 'INSTALLATION COMPLETE', W / 2, H / 2 - 52 * k);
     ctx.fillStyle = '#fff'; ctx.font = `700 ${52 * k}px ${FONT}`; ctx.fillText('Mist-Fit 550', W / 2, H / 2 + 6 * k);
-    ctx.fillStyle = '#c3cfe0'; ctx.font = `500 ${26 * k}px ${FONT}`; ctx.fillText(`${m.long} · kit ${m.kits.join(' + ')}`, W / 2, H / 2 + 50 * k);
+    ctx.fillStyle = '#c3cfe0'; ctx.font = `500 ${26 * k}px ${FONT}`; ctx.fillText(m.long, W / 2, H / 2 + 50 * k);
     ctx.fillStyle = '#8496b0'; ctx.font = `500 ${17 * k}px ${FONT}`;
-    ctx.fillText(part.id === 'title' ? 'Demonstration machine and layout — not an installation drawing' : 'aeroex.com', W / 2, H / 2 + 100 * k);
+    ctx.fillText(part.id === 'title' ? 'Shown on a demonstration CNC machine' : 'aeroex.com', W / 2, H / 2 + 100 * k);
     ctx.restore(); return;
   }
   // stage caption, lower left (fades in at the start of each stage)
@@ -191,6 +191,6 @@ function overlay(ctx, { part, u, T, tl, caps, m, logo, W, H }) {
   // branding and the demonstration note, top
   if (logo) { const h = 34 * k, lw = (logo.width / logo.height) * h; ctx.globalAlpha = 0.92; ctx.drawImage(logo, 40 * k, 30 * k, lw, h); ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = `800 ${19 * k}px ${FONT}`; ctx.fillText('AEROEX', 40 * k + lw + 12 * k, 30 * k + 25 * k); }
   ctx.globalAlpha = 0.85; ctx.textAlign = 'right'; ctx.fillStyle = '#ffd79a'; ctx.font = `500 ${14 * k}px ${FONT}`;
-  ctx.fillText('Demonstration machine and layout — not an installation drawing', W - 40 * k, 52 * k);
+  ctx.fillText('Demonstration CNC machine', W - 40 * k, 52 * k);
   ctx.restore();
 }

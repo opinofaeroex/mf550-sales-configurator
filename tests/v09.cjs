@@ -31,6 +31,13 @@ async function openPage(browser, { viewport = { width: 1600, height: 900 }, hash
   if (process.env.MF550_GLB) await page.route('https://opinofaeroex.github.io/**/*.glb', (r) => r.fulfill({ path: process.env.MF550_GLB, headers: { 'access-control-allow-origin': '*', 'content-type': 'model/gltf-binary' } }));
   await page.route('**/js/config/backend.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const BACKEND = Object.freeze({ url: '', anonKey: '', employeeDomain: 'aeroex.com' });" }));
   if (route) await route(page);
+  await page.addInitScript(() => {   // v1.0 knockout-hole dialog: answered automatically (window.__ko = 'ok' | 'cancel')
+    window.__ko = window.__ko || 'cancel';
+    document.addEventListener('DOMContentLoaded', () => {
+      const d = document.getElementById('ko-dlg'); if (!d) return;
+      new MutationObserver(() => { if (d.open) setTimeout(() => { if (d.open) document.getElementById(window.__ko === 'ok' ? 'ko-ok' : 'ko-cancel').click(); }, 0); }).observe(d, { attributes: true, attributeFilter: ['open'] });
+    });
+  });
   await page.goto(BASE + hash);
   await page.waitForFunction(() => window.app && document.getElementById('vp-loading').classList.contains('is-done'), null, { timeout: 120000 });
   await page.evaluate(() => { app.stage.auto = false; });

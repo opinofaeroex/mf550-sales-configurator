@@ -90,8 +90,9 @@
       <p class="info-desc" id="info-desc"></p>
       <dl class="sum-list" id="p-spec">
         <div><dt>Mounting</dt><dd id="sum-mounting"></dd></div>
-        <div><dt>HEPA Filter</dt><dd id="sum-hepa"></dd></div>
+        <div><dt>HEPA Filter - High Efficiency Filter</dt><dd id="sum-hepa"></dd></div>
         <div><dt>Carbon Filter</dt><dd id="sum-carbon"></dd></div>
+        <div><dt>Pre-Filtration System</dt><dd id="sum-prefilter"></dd></div>
       </dl>
       <div class="sum-key"><span>Configuration ID</span><code id="sum-key"></code></div>
       <p class="sum-pending" id="sum-pending" hidden></p>
@@ -120,6 +121,11 @@
     <div class="dlg-head"><h2 id="dlg-title"></h2><button class="btn-icon" type="button" aria-label="Close" onclick="this.closest('dialog').close()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="dlg-body" id="dlg-body"></div>
     <div class="dlg-actions" id="dlg-actions"></div>
+  </dialog>
+  <dialog class="dlg ko-dlg" id="ko-dlg" aria-labelledby="ko-title" aria-describedby="ko-text">
+    <div class="ko-head"><svg class="ko-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><h2 id="ko-title"></h2></div>
+    <p class="ko-text" id="ko-text"></p>
+    <div class="dlg-actions"><button class="btn" id="ko-cancel" type="button">Cancel</button><button class="btn btn-primary" id="ko-ok" type="button"></button></div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </body>

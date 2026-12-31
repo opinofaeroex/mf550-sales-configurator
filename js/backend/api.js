@@ -10,13 +10,24 @@ const need = async () => { const sb = await client(); if (!sb) throw new Error('
 /** CAD asset references saved with a configuration (so a record says which models it was built from). */
 export function assetRefs(view) {
   const ref = (s) => (s ? { id: s.id, status: s.status, kits: ASSETS[s.id].kits || undefined, storage: ASSETS[s.id].storage || undefined } : null);
-  return { product: ref(view.slots.product), base: ref(view.slots.base), hepa: ref(view.slots.hepa), carbon: ref(view.slots.carbon), kits: view.labels.kits };
+  return { product: ref(view.slots.product), base: ref(view.slots.base), hepa: ref(view.slots.hepa), carbon: ref(view.slots.carbon), prefilter: ref(view.slots.prefilter), kits: view.labels.kits };
 }
 
+/**
+ * The selection columns of a record. `prefilter` (v1.0, migration 20261230000000_prefilter_option.sql) is sent only when
+ * the option is chosen: a configuration without it saves the same row as before, so saving keeps working while the
+ * migration has not been applied yet (a configuration with it is then refused by the server, and the app says so).
+ */
+const selectionCols = (view) => {
+  const s = view.selection, cols = { config_key: view.key, mounting: s.mounting, hepa: s.hepa, carbon: s.carbon };
+  if (s.prefilter) cols.prefilter = true;
+  return cols;
+};
+
 export async function saveConfiguration(view, { title = '', notes = '' } = {}, appVersion = '') {
-  const sb = await need(), s = view.selection;
+  const sb = await need();
   const { data, error } = await sb.from('configurations').insert({
-    config_key: view.key, mounting: s.mounting, hepa: s.hepa, carbon: s.carbon,
+    ...selectionCols(view),
     title: title.trim() || null, notes: notes.trim() || null, assets: assetRefs(view), app_version: appVersion,
   }).select('id, ref, created_at').single();
   if (error) throw error;
@@ -24,10 +35,12 @@ export async function saveConfiguration(view, { title = '', notes = '' } = {}, a
 }
 
 /** Update a configuration this employee saved (the database allows only the author; owner fields cannot change). */
-export async function updateConfiguration(id, view, { title = '', notes = '' } = {}, appVersion = '') {
-  const sb = await need(), s = view.selection;
+export async function updateConfiguration(id, view, { title = '', notes = '' } = {}, appVersion = '', previousKey = '') {
+  const sb = await need();
+  const cols = selectionCols(view);
+  if (/-P1$/.test(previousKey)) cols.prefilter = !!view.selection.prefilter;   // taking the option off a record that had it
   const { data, error } = await sb.from('configurations').update({
-    config_key: view.key, mounting: s.mounting, hepa: s.hepa, carbon: s.carbon,
+    ...cols,
     title: title.trim() || null, notes: notes.trim() || null, assets: assetRefs(view), app_version: appVersion,
   }).eq('id', id).select('id, ref, updated_at').single();
   if (error) throw error;
@@ -36,23 +49,23 @@ export async function updateConfiguration(id, view, { title = '', notes = '' } =
 
 export async function getConfiguration(id) {
   const sb = await need();
-  const { data, error } = await sb.from('configurations').select('id, ref, config_key, mounting, hepa, carbon, title, notes, created_by, created_by_name, created_at, updated_at').eq('id', id).single();
+  const { data, error } = await sb.from('configurations').select('*').eq('id', id).single();   // every column (prefilter only once the v1.0 migration is applied)
   if (error) throw error;
   return data;
 }
 
 export async function listConfigurations(limit = 50) {
   const sb = await need();
-  const { data, error } = await sb.from('configurations').select('id, ref, config_key, mounting, hepa, carbon, title, created_by, created_by_name, created_at')
+  const { data, error } = await sb.from('configurations').select('*')
     .order('created_at', { ascending: false }).limit(limit);
   if (error) throw error;
   return data;
 }
 
 export async function submitQuote(view, form, configurationId = null) {
-  const sb = await need(), s = view.selection;
+  const sb = await need();
   const { data, error } = await sb.from('quote_requests').insert({
-    config_key: view.key, mounting: s.mounting, hepa: s.hepa, carbon: s.carbon, configuration_id: configurationId,
+    ...selectionCols(view), configuration_id: configurationId,
     customer_name: form.name, company: form.company, email: form.email, phone: form.phone || null, country: form.country || null,
     quantity: Number(form.quantity) || 1, comments: form.comments || null,
   }).select('ref, created_at').single();

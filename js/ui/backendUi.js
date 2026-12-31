@@ -1,6 +1,6 @@
 import { configured, messageOf } from '../backend/client.js';
 import * as api from '../backend/api.js';
-import { MOUNTINGS } from '../config/catalog.js';
+import { MOUNTINGS, HEPA_TITLE, PREFILTER_TITLE } from '../config/catalog.js';
 import { INSTALL_VIDEOS, videosReady } from '../config/media.js';
 
 const $ = (id) => document.getElementById(id);
@@ -83,7 +83,7 @@ export function backendUi({ session, store, toast, appVersion, refit = () => {} 
       for (const b of buttons) b.disabled = true; body.querySelector('.dlg-status')?.remove(); body.append(status(update ? 'Updating…' : 'Saving…'));
       try {
         const f = formData(body);
-        const r = update ? await api.updateConfiguration(lastSaved.id, v, f, appVersion) : await api.saveConfiguration(v, f, appVersion);
+        const r = update ? await api.updateConfiguration(lastSaved.id, v, f, appVersion, lastSaved.key) : await api.saveConfiguration(v, f, appVersion);
         const ref = r.ref, when = r.updated_at || r.created_at;
         lastSaved = { id: r.id, ref, key: v.key, mine: true };
         openDialog(update ? 'Configuration updated' : 'Configuration saved', [el('p', { className: 'dlg-big', textContent: ref }), summaryOf(v), status(`${update ? 'Updated' : 'Saved'} ${fmt(when)} (confirmed by the AEROEX server).`, 'is-ok')],
@@ -125,7 +125,7 @@ export function backendUi({ session, store, toast, appVersion, refit = () => {} 
           el('b', { textContent: r.ref }), el('span', { textContent: r.title || m.long }), el('code', { textContent: r.config_key }),
           el('small', { textContent: `${r.created_by_name} · ${fmt(r.created_at)}` })),
           el('div', { className: 'saved-actions' },
-            button('Open', () => { const p = { mounting: r.mounting, hepa: r.hepa, carbon: r.carbon }; store.set(p); lastSaved = { id: r.id, ref: r.ref, key: r.config_key, mine: !!me && r.created_by === me }; closeDialog(); toast(`Opened ${r.ref}`); }),
+            button('Open', () => { const p = { mounting: r.mounting, hepa: r.hepa, carbon: r.carbon, prefilter: !!r.prefilter }; store.set(p); lastSaved = { id: r.id, ref: r.ref, key: r.config_key, mine: !!me && r.created_by === me }; closeDialog(); toast(`Opened ${r.ref}`); }),
             button('Customer link…', () => shareFlow({ id: r.id, ref: r.ref, key: r.config_key })),
             button('Links', () => showLinks(r.id, links))), links);
         return li;
@@ -197,9 +197,10 @@ export function backendUi({ session, store, toast, appVersion, refit = () => {} 
 
   function summaryOf(v) {
     return el('dl', { className: 'dlg-summary' },
-      el('div', {}, el('dt', { textContent: 'Mounting' }), el('dd', { textContent: `${v.labels.mountingLong} (${v.labels.kits})` })),
-      el('div', {}, el('dt', { textContent: 'HEPA filter' }), el('dd', { textContent: v.labels.hepa.replace('HEPA ', '') })),
+      el('div', {}, el('dt', { textContent: 'Mounting' }), el('dd', { textContent: v.labels.mountingLong })),
+      el('div', {}, el('dt', { textContent: HEPA_TITLE }), el('dd', { textContent: v.labels.hepa.replace('HEPA ', '') })),
       el('div', {}, el('dt', { textContent: 'Carbon filter' }), el('dd', { textContent: v.labels.carbon })),
+      el('div', {}, el('dt', { textContent: PREFILTER_TITLE }), el('dd', { textContent: v.labels.prefilter })),
       el('div', {}, el('dt', { textContent: 'Configuration ID' }), el('dd', {}, el('code', { textContent: v.key }))));
   }
   return { get lastSaved() { return lastSaved; } };

@@ -13,7 +13,9 @@
    "where": "Down through the foot's 8 clearance holes and the machine roof",
    "washer": "nut",
    "nut": "machine",
-   "source": "No drawing for this kit: as the Pedestal drawing M05SIK-0005-XG (agreed with AEROEX): Hex Bolt 1/4\"-20 (x8); Sealing Washer 1/4\" and Hex Nut 1/4\"-20 inside the machine. Holes from the CAD (M10SUB-0058-XA)."
+   "source": "No drawing for this kit: as the Pedestal drawing M05SIK-0005-XG (agreed with AEROEX): Hex Bolt 1/4\"-20 (x8); Sealing Washer 1/4\" and Hex Nut 1/4\"-20 inside the machine. Holes from the CAD (M10SUB-0058-XA).",
+   "summary": "Bolted through the machine roof; sealing washers and nuts inside the machine.",
+   "xray": true
   },
   {
    "id": "unit",
@@ -24,7 +26,8 @@
    "washer": "head",
    "nut": "clip-nut",
    "where": "Through the tray's 8 flange slots into the unit's 8 clip nuts",
-   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD."
+   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD.",
+   "summary": "Eight bolts through the tray flange into the clip nuts on the unit."
   }
  ],
  "flags": [],

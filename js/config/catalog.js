@@ -3,7 +3,9 @@
  * installation procedures. Everything else (selectors, 3D scene, summary, installation, video, AR, saved records,
  * quotes, customer pages) reads it through ConfigStore; nothing keeps its own copy of the options.
  *
- *   6 mountings × 2 HEPA options × 2 carbon states = 24 configurations, generated here (never written out by hand).
+ *   6 mountings × 2 HEPA options × 2 carbon states × 2 pre-filtration states = 48 configurations, generated here
+ *   (never written out by hand). The pre-filtration option (v1.0) adds "-P1" to the key when it is selected, so every
+ *   earlier key (saved records, quotes, customer links) still names the same configuration.
  *
  * Internal ids and key codes are stable identifiers: display labels may change, ids and codes may not (saved records,
  * quote requests and customer links refer to them).
@@ -14,7 +16,7 @@ export const PRODUCT = Object.freeze({
   name: 'Mist-Fit 550',
   description: 'Efficient mist and smoke control with flexible mounting options and advanced filtration.',
   features: Object.freeze([
-    Object.freeze({ icon: 'shield', title: 'HEPA Filter Options', text: '95% or 99%' }),
+    Object.freeze({ icon: 'shield', title: 'HEPA Filter - High Efficiency Filter', text: '95% or 99%' }),
     Object.freeze({ icon: 'layers', title: 'Carbon Filter Unit', text: 'Optional' }),
     Object.freeze({ icon: 'gear', title: 'Multiple Mounting Configurations', text: 'Six mounting options' }),
     Object.freeze({ icon: 'check', title: 'Reliable Performance', text: '' }),
@@ -46,13 +48,28 @@ export const HEPA = Object.freeze([
   Object.freeze({ id: 'h99', code: 'H99', label: '99%', efficiency: 99, asset: 'hepa-99', size: '14.25 × 14.25 × 8 in' }),
 ]);
 
+/** Customer-facing title of the HEPA filter (component title wherever it is shown; internal ids and files keep "hepa"). */
+export const HEPA_TITLE = 'HEPA Filter - High Efficiency Filter';
+
 /** Carbon Filter Unit: optional, independent of the HEPA option (it never replaces it). */
 export const CARBON = Object.freeze([
   Object.freeze({ id: true, code: 'C1', label: 'Yes', asset: 'carbon-unit' }),
   Object.freeze({ id: false, code: 'C0', label: 'No', asset: null }),
 ]);
 
-export const DEFAULT_CONFIG = Object.freeze({ mounting: 'standard', hepa: 'h95', carbon: false });
+/**
+ * Pre-Filtration System (v1.0): the optional Pre-Filter Box of the AEROEX technology sheet (item 5: a filtration module
+ * with a non-consumable mechanical element and demister filters, recommended for oil and heavy mist). Its CAD has not
+ * been supplied: the option is part of the configuration (key, summary, saved records, quotes, filtration steps) but
+ * nothing is drawn for it, and the app says so.
+ */
+export const PREFILTER = Object.freeze([
+  Object.freeze({ id: true, code: 'P1', label: 'Yes', asset: 'prefilter-box' }),
+  Object.freeze({ id: false, code: 'P0', label: 'No', asset: null }),
+]);
+export const PREFILTER_TITLE = 'Pre-Filtration System';
+
+export const DEFAULT_CONFIG = Object.freeze({ mounting: 'standard', hepa: 'h95', carbon: false, prefilter: false });
 
 /**
  * Assets: what each id is, where it comes from and whether it exists yet. `preview` = the URL the app loads now
@@ -131,13 +148,18 @@ export const ASSETS = Object.freeze({
     source: 'M05SAF-0218-XB with Canister-12in STEP (AEROEX, SolidWorks 2022), converted by pipeline/convert_carbon.py; seated on the HEPA filter (agreed, to be confirmed by AEROEX)',
     preview: 'assets/models/filters/carbon.glb', manifest: 'data/filters/carbon.json', storage: 'models/filters/carbon.glb',
   }),
+  // Pre-Filter Box (v1.0 option): no CAD yet — not drawn (no stand-in shape), listed as "3D model to follow"
+  'prefilter-box': Object.freeze({
+    kind: 'prefilter', status: 'pending', label: 'Pre-Filtration System', frame: 'unit',
+    source: 'Pre-Filter Box (AEROEX technology sheet, item 5): CAD not supplied yet', storage: 'models/filters/prefilter-box.glb',
+  }),
 });
 
 /** Why an asset is not drawn yet (null when it is drawn). */
 export function pendingReason(id) {
   const st = ASSETS[id] && ASSETS[id].status;
-  if (st === 'pending') return 'CAD to be supplied by AEROEX';
-  if (st === 'position-pending') return 'mounting position to be confirmed by AEROEX';
+  if (st === 'pending') return '3D model to follow';
+  if (st === 'position-pending') return 'position to be confirmed';
   return null;
 }
 
@@ -145,6 +167,7 @@ const byId = (list, id) => list.find((x) => x.id === id) || null;
 export const mountingOf = (id) => byId(MOUNTINGS, id);
 export const hepaOf = (id) => byId(HEPA, id);
 export const carbonOf = (on) => byId(CARBON, !!on);
+export const prefilterOf = (on) => byId(PREFILTER, !!on);
 
 /** A complete, valid configuration (unknown values → error; nothing is silently replaced). */
 export function validate(c) {
@@ -153,30 +176,34 @@ export function validate(c) {
   if (!mountingOf(c.mounting)) errors.push(`unknown mounting "${c.mounting}"`);
   if (!hepaOf(c.hepa)) errors.push(`unknown HEPA option "${c.hepa}"`);
   if (typeof c.carbon !== 'boolean') errors.push('carbon must be true or false');
+  if (c.prefilter !== undefined && typeof c.prefilter !== 'boolean') errors.push('prefilter must be true or false');
   return { ok: errors.length === 0, errors };
 }
 
-/** Deterministic key: MF550-<mounting code>-<HEPA code>-<C1|C0>, e.g. MF550-OFFPED-H99-C1. */
+/**
+ * Deterministic key: MF550-<mounting code>-<HEPA code>-<C1|C0>, plus -P1 with the Pre-Filtration System, e.g.
+ * MF550-OFFPED-H99-C1 or MF550-OFFPED-H99-C1-P1 (a key without -P1 = no pre-filtration: the 24 earlier keys unchanged).
+ */
 export function configKey(c) {
   const v = validate(c);
   if (!v.ok) throw new Error(`invalid configuration: ${v.errors.join('; ')}`);
-  return `MF550-${mountingOf(c.mounting).code}-${hepaOf(c.hepa).code}-${carbonOf(c.carbon).code}`;
+  return `MF550-${mountingOf(c.mounting).code}-${hepaOf(c.hepa).code}-${carbonOf(c.carbon).code}${c.prefilter ? '-P1' : ''}`;
 }
 
-/** The configuration a key stands for, or null when the key is not one of the 24. */
+/** The configuration a key stands for, or null when the key is not one of the 48 ("-P0" is read as no pre-filtration). */
 export function parseKey(key) {
-  const m = /^MF550-([A-Z]+)-(H95|H99)-(C0|C1)$/.exec(String(key || '').trim().toUpperCase());
+  const m = /^MF550-([A-Z]+)-(H95|H99)-(C0|C1)(?:-(P0|P1))?$/.exec(String(key || '').trim().toUpperCase());
   if (!m) return null;
   const mounting = MOUNTINGS.find((x) => x.code === m[1]);
   const hepa = HEPA.find((x) => x.code === m[2]);
   if (!mounting || !hepa) return null;
-  return { mounting: mounting.id, hepa: hepa.id, carbon: m[3] === 'C1' };
+  return { mounting: mounting.id, hepa: hepa.id, carbon: m[3] === 'C1', prefilter: m[4] === 'P1' };
 }
 
-/** All 24 configurations, generated from the catalog. */
+/** All 48 configurations, generated from the catalog. */
 export function allConfigurations() {
   const out = [];
-  for (const m of MOUNTINGS) for (const h of HEPA) for (const c of CARBON) out.push({ mounting: m.id, hepa: h.id, carbon: c.id });
+  for (const m of MOUNTINGS) for (const h of HEPA) for (const c of CARBON) for (const p of PREFILTER) out.push({ mounting: m.id, hepa: h.id, carbon: c.id, prefilter: p.id });
   return out;
 }
 
@@ -186,14 +213,14 @@ export function allConfigurations() {
  * disagree about what was selected.
  */
 export function resolve(c) {
-  const m = mountingOf(c.mounting), h = hepaOf(c.hepa), k = carbonOf(c.carbon);
+  const m = mountingOf(c.mounting), h = hepaOf(c.hepa), k = carbonOf(c.carbon), p = prefilterOf(c.prefilter);
   const slot = (id) => (id ? { id, ...ASSETS[id] } : null);
   return {
     key: configKey(c),
-    selection: { mounting: m.id, hepa: h.id, carbon: !!c.carbon },
-    labels: { mounting: m.label, mountingLong: m.long, kits: m.kits.join(' + '), hepa: `HEPA ${h.label}`, carbon: c.carbon ? 'Included' : 'Not included' },
-    slots: { product: slot(PRODUCT.asset), base: slot(m.asset), hepa: slot(h.asset), carbon: slot(k.asset) },
+    selection: { mounting: m.id, hepa: h.id, carbon: !!c.carbon, prefilter: !!c.prefilter },
+    labels: { mounting: m.label, mountingLong: m.long, kits: m.kits.join(' + '), hepa: `HEPA ${h.label}`, carbon: c.carbon ? 'Included' : 'Not included', prefilter: c.prefilter ? 'Included' : 'Not included' },
+    slots: { product: slot(PRODUCT.asset), base: slot(m.asset), hepa: slot(h.asset), carbon: slot(k.asset), prefilter: slot(p.asset) },
     procedure: m.procedure,
-    pending: [m.asset, h.asset, k.asset].filter((a) => a && ASSETS[a].status !== 'available'),
+    pending: [m.asset, h.asset, k.asset, p.asset].filter((a) => a && ASSETS[a].status !== 'available'),
   };
 }

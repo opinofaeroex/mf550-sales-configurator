@@ -1,16 +1,23 @@
 import * as THREE from 'three';
 
 /**
- * Filtration illustration: mist droplets, fine mist, smoke and metal fines carried from the machining zone of the
- * machine (or the unit inlet) through the
- * Mist-Fit 550 — Filter Stage 1 (Innovative Mechanical Element), Filter Stage 2 (Demister Element), the motorised
- * impeller, the HEPA filter of the selected option — and clean air leaving at the top.
+ * Filtration illustration (v1.0): three contaminants carried from the machining zone of the machine (or the unit inlet)
+ * through the Mist-Fit 550 — Filter Stage 1 (mechanical element), Filter Stage 2 (demister element), the motorised
+ * impeller, the HEPA filter of the selected option (with the Carbon Filter Unit on it when selected) — and clean air
+ * leaving at the top. One direction only (machine → unit → filter stages → HEPA → outlet), with one exception: the
+ * condensate coolant that drains back to the machine.
  *
- * This is an ILLUSTRATION of the filtration principle, not a flow or efficiency simulation: the speeds and the share of
- * particles each stage stops are qualitative (large droplets mostly at stage 1, fine mist mostly at stage 2, smoke at
- * the HEPA filter, metal fines at stage 1). Part of the droplets caught on the stage 1 and 2 elements runs down and
- * falls back through the inlet into the machine ("the smooth metal surfaces quickly drain fluid back to the machine",
- * aeroex.com). Nothing here is a measured value, and the app never shows them as numbers.
+ *   brown  — metal shavings / swarf (the largest): caught at Stage 1, never beyond it;
+ *   yellow — coolant droplets (bubbles, smaller): exactly 1 in 10 is caught on the Stage 1 element and drains back
+ *            down into the machine along the wall ("Condensate coolant draining back"); the other 9 go up with the air
+ *            and are caught at Stage 2, never beyond it;
+ *   grey   — fine airborne contaminants (the smallest): through Stages 1 and 2, caught in the HEPA filter (the top filter
+ *            section; the Fibrebed filter of the technology sheet is not modelled yet), never in the outlet;
+ *   blue   — clean air: from the top of the HEPA filter (through the carbon canisters when fitted) out of the outlet.
+ *
+ * The assignment is deterministic (a fixed repeating sequence of kinds, and a counter for the coolant: every 10th one
+ * drains), so the shares are the same after every restart and on every base. This is an ILLUSTRATION of the filtration
+ * principle, not a flow or efficiency simulation: speeds are qualitative, and no measured value is shown.
  *
  * Geometry: the air path is built from the unit CAD (stage filter boxes n29 / n66, impeller n190 and its bellmouth
  * n202, filter base n3, the selected HEPA filter model) in the unit's own frame and placed with the unit every frame,
@@ -18,25 +25,33 @@ import * as THREE from 'three';
  * hose). Particles move inside the cross-section of each part of the path — they never cross a wall.
  *
  * Rendering: one THREE.Points object (a fixed pool, typed arrays, one draw call, no allocation per frame) with a small
- * shader: round droplets, soft mist, diffuse smoke, faint clean-air tracers; captured particles stay where they were
- * caught (accumulating on the filter faces) and fade out slowly.
+ * shader: shaded brown spheres, yellow bubbles, small grey spheres, soft blue tracers; caught particles stay where they
+ * were caught (on the filter faces, in their own colour, darker) and fade out slowly. They are never picked (no raycast).
  */
-export const KIND = Object.freeze({ DROPLET: 0, MIST: 1, SMOKE: 2, CLEAN: 3, METAL: 4 });
-// qualitative capture tendency per stage and particle kind (illustration only — see above); index = KIND
-// metal fines (small solid chips from the cut) are mostly stopped by the mechanical element of stage 1
-const CATCH = {
-  stage1: [0.82, 0.22, 0.02, 0, 0.9],
-  stage2: [0.9, 0.72, 0.08, 0, 0.85],
-  hepa: { h95: [1, 0.95, 0.88, 0, 1], h99: [1, 0.99, 0.97, 0, 1] },
-};
+export const KIND = Object.freeze({ METAL: 0, COOLANT: 1, FINE: 2, CLEAN: 3 });
+export const KIND_NAMES = Object.freeze(['metal', 'coolant', 'fine', 'clean']);
+// where each contaminant is caught (and nowhere else); the draining coolant is caught at stage 1, then runs back down
+export const CAPTURE = Object.freeze({ [KIND.METAL]: 'stage1', [KIND.COOLANT]: 'stage2', [KIND.FINE]: 'hepa' });
+export const DRAIN_EVERY = 10;                                   // 1 coolant droplet in 10 drains back to the machine
+// a fixed repeating sequence of kinds (20 particles: 5 shavings, 8 coolant droplets, 7 fine particles), interleaved
+const PATTERN = [1, 2, 0, 1, 2, 1, 0, 2, 1, 2, 1, 0, 2, 1, 2, 1, 0, 1, 2, 0];
 const COLORS = {
-  [KIND.DROPLET]: new THREE.Color(0xf2e6c8), [KIND.MIST]: new THREE.Color(0xd6dde6), [KIND.SMOKE]: new THREE.Color(0x9b958e),
-  [KIND.CLEAN]: new THREE.Color(0x9fd8ff), [KIND.METAL]: new THREE.Color(0xc4cad3), caught: new THREE.Color(0xc79a3c), caughtSmoke: new THREE.Color(0x5a5550),
-  caughtMetal: new THREE.Color(0x868c96), drain: new THREE.Color(0xd9a548),
+  [KIND.METAL]: new THREE.Color(0xa86c38), [KIND.COOLANT]: new THREE.Color(0xffe23a), [KIND.FINE]: new THREE.Color(0xaab1ba),
+  [KIND.CLEAN]: new THREE.Color(0x9fd8ff), drain: new THREE.Color(0xffb21e),
 };
-const DRAIN = { share: 0.6, speed: 0.24, dwell: [0.5, 1.3] };   // caught droplets that run back down to the machine
-const N = 2600, NT = 260;                                       // particles, clean-air tracers
-const rand = (() => { let s = 1234567; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
+const SIZE = { [KIND.METAL]: [0.0048, 0.0020], [KIND.COOLANT]: [0.0030, 0.0012], [KIND.FINE]: [0.0016, 0.0008] };   // min, spread (m)
+const SPEED = { [KIND.METAL]: 0.62, [KIND.COOLANT]: 0.85, [KIND.FINE]: 1.05 };
+const DRAIN = { speed: 0.26, dwell: [0.4, 1.0], lane: 0.9, fade: 0.08 };   // draining condensate: along the front wall
+const N = 2600, NT = 260, LANE_N = 48;                          // particles, clean-air tracers, condensate guide points
+let seed = 1234567;                                             // one seeded sequence, restarted with the illustration
+const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const reseed = () => { seed = 1234567; };
+const freshStats = () => ({
+  emitted: { metal: 0, coolant: 0, fine: 0, total: 0 },
+  caught: { stage1: { metal: 0, coolant: 0, fine: 0 }, stage2: { metal: 0, coolant: 0, fine: 0 }, hepa: { metal: 0, coolant: 0, fine: 0 } },
+  drain: { assigned: 0, started: 0, out: 0 }, escaped: { metal: 0, coolant: 0, fine: 0 }, leaks: 0,
+  clean: 0, frames: 0, updateMs: 0,
+});
 
 /** Unit-local bounding box of named nodes of the unit (meshes under them). */
 export function localBox(unit, names) {
@@ -85,7 +100,7 @@ export class Filtration {
     this.running = false; this.visible = true; this.speed = 1; this.time = 0;
     this.hepa = 'h95'; this.machinePath = null;              // world-space nodes from the machine to the unit inlet
     this.unitNodes = null;                                    // unit-local nodes (built from the CAD)
-    this.stats = { emitted: 0, caught: { stage1: 0, stage2: 0, hepa: 0 }, metal: { emitted: 0, stage1: 0, stage2: 0, hepa: 0, escaped: 0 }, drained: 0, drainedOut: 0, escaped: 0, clean: 0, frames: 0, updateMs: 0 };
+    this.stats = freshStats(); this.seqN = 0; this.coolantN = 0;
     this.makePoints();
   }
 
@@ -199,9 +214,12 @@ export class Filtration {
     for (let i = 1; i < out.length; i++) { s += out[i].p.distanceTo(out[i - 1].p); out[i].s = s; }
     this.length = s;
     for (const n of out) n.area = areaOf(n.sec);
-    // drained liquid leaves the illustration once it is back inside the machine (or below the unit inlet)
-    const toIn = out.findIndex((n) => n.zone === 'toInlet');
-    this.drainEnd = this.machinePath && toIn >= 0 ? out[toIn].s : 0.01;
+    // drained condensate leaves the illustration once it is back inside the machine: just past the opening (or, without
+    // the machine, at the unit inlet); it fades over the last few centimetres before that point
+    const opening = this.machinePath ? out.findIndex((n, k) => n.zone === 'toInlet' && (k + 1 >= out.length || out[k + 1].zone !== 'toInlet')) : -1;
+    this.drainEnd = opening >= 0 ? Math.max(0.01, out[opening].s - 0.06) : 0.01;
+    const s1 = out.find((n) => n.stage === 'stage1');
+    this.drainMid = s1 ? (s1.s + this.drainEnd) / 2 : this.drainEnd;
     return out;
   }
 
@@ -238,11 +256,17 @@ export class Filtration {
         void main() {
           vec2 c = gl_PointCoord * 2.0 - 1.0; float r2 = dot(c, c); if (r2 > 1.0) discard;
           float a; vec3 col = vColor;
-          if (vKind > 3.5) { a = smoothstep(1.0, 0.7, r2); col *= 0.85 + 0.35 * smoothstep(0.6, 0.0, length(c - vec2(-0.25, -0.3))); }
-          else if (vKind < 0.5) { a = smoothstep(1.0, 0.55, r2); col += 0.45 * smoothstep(0.45, 0.0, length(c - vec2(-0.32, -0.32))); }
-          else if (vKind < 1.5) a = smoothstep(1.0, 0.1, r2);
-          else if (vKind < 2.5) a = exp(-3.2 * r2) * (1.0 - r2);
-          else a = exp(-4.0 * r2);
+          if (vKind < 0.5) {                                         // brown shaving: a shaded sphere with a small glint
+            a = smoothstep(1.0, 0.8, r2);
+            col *= 0.62 + 0.55 * smoothstep(0.9, 0.0, length(c - vec2(-0.3, -0.35)));
+            col += 0.22 * smoothstep(0.18, 0.0, length(c - vec2(-0.35, -0.4)));
+          } else if (vKind < 1.5) {                                  // yellow coolant: a bubble (bright rim, clear-ish middle, highlight)
+            float rim = smoothstep(0.45, 0.95, r2);
+            a = smoothstep(1.0, 0.86, r2) * (0.55 + 0.45 * rim);
+            col = mix(col * 0.9, col * 1.15, rim) + 0.55 * smoothstep(0.22, 0.0, length(c - vec2(-0.3, -0.34)));
+          } else if (vKind < 2.5) {                                  // grey fine particle: a small soft sphere
+            a = smoothstep(1.0, 0.55, r2); col *= 0.8 + 0.35 * smoothstep(0.8, 0.0, length(c - vec2(-0.25, -0.3)));
+          } else a = exp(-4.0 * r2);                                 // clean air: a soft blue tracer
           gl_FragColor = vec4(col, a * vAlpha);
         }`,
       transparent: true, depthWrite: false,
@@ -250,6 +274,12 @@ export class Filtration {
     this.points = new THREE.Points(g, this.material);
     this.points.name = 'filtration:particles'; this.points.frustumCulled = false; this.points.renderOrder = 6;
     this.points.raycast = () => {};
+    // the condensate return: a faint dashed amber guide along its lane (Stage 1 down to the machine opening), so the
+    // return flow reads as its own trajectory, apart from the air going up; a child of the particles (shown with them)
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LANE_N * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    this.lane = new THREE.Line(lg, new THREE.LineDashedMaterial({ color: COLORS.drain, dashSize: 0.018, gapSize: 0.012, transparent: true, opacity: 0.7, depthWrite: false, depthTest: false }));
+    this.lane.name = 'filtration:condensate-lane'; this.lane.frustumCulled = false; this.lane.renderOrder = 6; this.lane.raycast = () => {};
+    this.points.add(this.lane);
   }
 
   /** Start (or restart) the illustration for the configuration on screen. */
@@ -260,7 +290,7 @@ export class Filtration {
     if (!this.nodes) return false;
     for (const p of this.st) p.alive = false; for (const p of this.tr) p.alive = false;
     this.alpha.fill(0); this.time = 0; this.spawnAcc = 0; this.trAcc = 0;
-    this.stats = { emitted: 0, caught: { stage1: 0, stage2: 0, hepa: 0 }, metal: { emitted: 0, stage1: 0, stage2: 0, hepa: 0, escaped: 0 }, drained: 0, drainedOut: 0, escaped: 0, clean: 0, frames: 0, updateMs: 0 };
+    this.stats = freshStats(); this.seqN = 0; this.coolantN = 0; reseed();   // the same sequence after every restart
     if (!this.points.parent) this.viewer.content.add(this.points);
     this.points.visible = this.visible;
     // warm up: fill the path so the first frame already shows the flow
@@ -279,6 +309,7 @@ export class Filtration {
     if (machinePlace !== undefined) this.setMachinePath(machinePlace);
     this.buildUnitPath(); this.nodes = this.worldNodes();
     for (const p of this.st) p.alive = false; for (const p of this.tr) p.alive = false; this.alpha.fill(0);
+    this.stats = freshStats(); this.seqN = 0; this.coolantN = 0; this.spawnAcc = 0; this.trAcc = 0; reseed();
     for (let i = 0; i < 60; i++) this.step(1 / 15);
     this.upload();
   }
@@ -292,14 +323,15 @@ export class Filtration {
     this.spawnAcc += rate * dt;
     for (let i = 0; i < this.st.length && this.spawnAcc >= 1; i++) if (!this.st[i].alive) { this.spawn(this.st[i]); this.spawnAcc -= 1; }
     this.spawnAcc = Math.min(this.spawnAcc, 5);
-    const hepaCatch = CATCH.hepa[this.hepa] || CATCH.hepa.h95;
+    const S = this.stats;
     for (let i = 0; i < this.st.length; i++) {
       const p = this.st[i]; if (!p.alive) continue;
       if (p.caught) {
         p.age += dt;
-        if (p.drain && p.age > p.dwell) {                               // runs down the element, back to the machine
+        if (p.drain && p.age > p.dwell) {                               // condensate: down the front wall, back to the machine
+          if (!p.draining) { p.draining = true; p.th = 0; p.a = p.aL; p.b = p.bL; S.drain.started++; }
           p.s -= DRAIN.speed * dt;
-          if (p.s < this.drainEnd) { p.alive = false; this.stats.drainedOut++; }
+          if (p.s < this.drainEnd) { p.alive = false; S.drain.out++; }
           continue;
         }
         if (!p.drain && p.age > p.life) p.alive = false;
@@ -313,54 +345,49 @@ export class Filtration {
       const s0 = p.s; p.s += v * dt;
       // swirl in the impeller
       const sw = (a.swirl || 0) + ((b.swirl || 0) - (a.swirl || 0)) * w; if (sw) p.th += sw * 5.5 * dt;
-      // stage faces crossed in this step: caught or through
-      for (const n of nodes) {
-        if (!n.stage || s0 >= n.s + p.depth * (n.thick || 0) || p.s < n.s + p.depth * (n.thick || 0)) continue;
-        const prob = n.stage === 'hepa' ? hepaCatch[p.kind] : CATCH[n.stage][p.kind];
-        if (p.r < prob) {
-          p.caught = true; p.age = 0; p.life = 7 + 6 * rand(); p.s = n.s + p.depth * (n.thick || 0); p.stage = n.stage;
-          this.stats.caught[n.stage]++;
-          if (p.kind === KIND.METAL) this.stats.metal[n.stage]++;
-          // liquid caught on the stage 1 / 2 elements: part of it drains (along the walls, back down the path)
-          const liquid = p.kind === KIND.DROPLET || (p.kind === KIND.MIST && n.stage === 'stage2');
-          if (liquid && n.stage !== 'hepa' && rand() < DRAIN.share) {
-            p.drain = true; p.dwell = DRAIN.dwell[0] + (DRAIN.dwell[1] - DRAIN.dwell[0]) * rand(); this.stats.drained++;
-            p.a = Math.sign(p.a || 1) * (0.86 + 0.12 * rand());
-          }
-          break;
-        }
-        p.r = rand();                                                    // next stage: a new draw
+      // the stage it is caught at: reached in this step → it stops there (at its depth in the element)
+      const n = p.at >= 0 ? nodes[p.at] : null, face = n ? n.s + p.depth * (n.thick || 0) : Infinity;
+      if (n && s0 < face && p.s >= face) {
+        p.caught = true; p.age = 0; p.life = 7 + 6 * rand(); p.s = face;
+        S.caught[n.stage][KIND_NAMES[p.kind]]++;
+        // condensate: it runs across the element to the front wall while it collects (dwell), then drains down that wall
+        if (p.drain) { p.dwell = DRAIN.dwell[0] + (DRAIN.dwell[1] - DRAIN.dwell[0]) * rand(); p.a0 = p.a; p.b0 = p.b; p.aL = DRAIN.lane; p.bL = (rand() * 2 - 1) * 0.3; }
+        continue;
       }
-      if (!p.caught && p.s >= this.length) {
-        if (p.kind !== KIND.DROPLET) this.stats.escaped++;
-        if (p.kind === KIND.METAL) this.stats.metal.escaped++;
-        p.alive = false;
-      }
+      if (n && p.s > n.s + (n.thick || 0) + 1e-6) S.leaks++;          // never: past the stage that catches it
+      if (p.s >= this.length) { S.escaped[KIND_NAMES[p.kind]]++; p.alive = false; }
     }
-    // clean-air tracers above the HEPA filter
-    const hn = nodes.findIndex((n) => n.zone === 'outlet');
+    // clean-air tracers: from the top of the HEPA filter (through the carbon canisters when fitted) out of the outlet
+    const hn = nodes.findIndex((n) => n.zone === 'carbon' || n.zone === 'outlet');
     if (hn > 0) {
       this.trAcc += 70 * dt;
-      for (let i = 0; i < this.tr.length && this.trAcc >= 1; i++) if (!this.tr[i].alive) { const q = this.tr[i]; q.alive = true; q.s = nodes[hn - 1].s; q.seg = hn - 1; q.a = rand() * 2 - 1; q.b = rand() * 2 - 1; q.th = 0; q.vf = 0.7 + 0.5 * rand(); this.trAcc -= 1; this.stats.clean++; }
+      for (let i = 0; i < this.tr.length && this.trAcc >= 1; i++) if (!this.tr[i].alive) { const q = this.tr[i]; q.alive = true; q.s = nodes[hn - 1].s; q.seg = hn - 1; q.a = rand() * 2 - 1; q.b = rand() * 2 - 1; q.th = 0; q.vf = 0.7 + 0.5 * rand(); q.s0 = q.s; this.trAcc -= 1; S.clean++; }
       this.trAcc = Math.min(this.trAcc, 3);
       for (const q of this.tr) {
         if (!q.alive) continue;
         q.s += 0.32 * q.vf * dt; if (q.s >= this.length) q.alive = false;
       }
     }
-    this.stats.updateMs = performance.now() - t0;
+    S.updateMs = performance.now() - t0;
   }
 
+  /** A new particle: its kind from the fixed sequence; its capture stage from its kind; every 10th coolant drains. */
   spawn(p) {
-    const r = rand(), kind = r < 0.38 ? KIND.DROPLET : r < 0.68 ? KIND.MIST : r < 0.84 ? KIND.SMOKE : KIND.METAL;
+    const kind = PATTERN[this.seqN++ % PATTERN.length];
+    let drain = false;
+    if (kind === KIND.COOLANT) { drain = this.coolantN % DRAIN_EVERY === DRAIN_EVERY - 1; this.coolantN++; }
+    const stage = drain ? 'stage1' : CAPTURE[kind];
+    const [s0, ds] = SIZE[kind];
     Object.assign(p, {
-      alive: true, caught: false, drain: false, kind, s: this.machinePath ? rand() * 0.25 : rand() * 0.02, seg: 0,
+      alive: true, caught: false, drain, draining: false, kind, s: this.machinePath ? rand() * 0.25 : rand() * 0.02, seg: 0,
+      at: this.nodes.findIndex((n) => n.stage === stage),             // index of the node where it is caught
       a: rand() * 2 - 1, b: rand() * 2 - 1, th: rand() * Math.PI * 2,
-      vf: (kind === KIND.DROPLET ? 0.75 : kind === KIND.MIST ? 0.95 : kind === KIND.METAL ? 0.62 : 1.1) * (0.8 + 0.4 * rand()),
-      r: rand(), depth: kind === KIND.DROPLET ? 0.05 + 0.25 * rand() : kind === KIND.METAL ? 0.03 + 0.12 * rand() : 0.1 + 0.8 * rand(), ph: rand() * 100,
-      size: kind === KIND.DROPLET ? 0.0042 + 0.003 * rand() : kind === KIND.MIST ? 0.0022 + 0.0012 * rand() : kind === KIND.METAL ? 0.0016 + 0.0012 * rand() : 0.03 + 0.025 * rand(),
+      vf: SPEED[kind] * (0.8 + 0.4 * rand()),
+      depth: kind === KIND.METAL ? 0.03 + 0.15 * rand() : kind === KIND.COOLANT ? 0.06 + 0.5 * rand() : 0.08 + 0.84 * rand(),
+      ph: rand() * 100, size: s0 + ds * rand(),
     });
-    this.stats.emitted++; if (kind === KIND.METAL) this.stats.metal.emitted++;
+    const S = this.stats, name = KIND_NAMES[kind]; S.emitted[name]++; S.emitted.total++;
+    if (drain) S.drain.assigned++;
   }
 
   /** Position of a path point: node interpolation + section offset (+ a gentle turbulence). */
@@ -384,19 +411,21 @@ export class Filtration {
     for (let i = 0; i < this.st.length; i++) {
       const p = this.st[i], j = i * 3;
       if (!p.alive) { this.alpha[i] = 0; continue; }
-      p.seg = this.place(v, p.s, p.seg, p.a, p.b, p.th, p.ph, p.caught ? 0 : (p.kind === KIND.SMOKE ? 2.2 : p.kind === KIND.METAL ? 0.5 : 1));
+      let pa = p.a, pb = p.b;
+      if (p.drain && p.caught && !p.draining) { const u = Math.min(1, p.age / p.dwell), e = u * u * (3 - 2 * u); pa = p.a0 + (p.aL - p.a0) * e; pb = p.b0 + (p.bL - p.b0) * e; }
+      p.seg = this.place(v, p.s, p.seg, pa, pb, p.th, p.ph, p.caught ? 0 : p.kind === KIND.FINE ? 1.6 : p.kind === KIND.METAL ? 0.4 : 1);
       this.pos[j] = v.x; this.pos[j + 1] = v.y; this.pos[j + 2] = v.z;
-      if (p.caught && p.drain && p.age > p.dwell) {                     // draining liquid: amber, along the walls
-        col.copy(COLORS.drain); this.alpha[i] = 0.92; this.size[i] = p.size * 1.15; this.kind[i] = KIND.DROPLET;
-      } else if (p.caught) {
-        col.copy(p.kind === KIND.SMOKE ? COLORS.caughtSmoke : p.kind === KIND.METAL ? COLORS.caughtMetal : COLORS.caught);
-        const f = 1 - Math.max(0, (p.age - p.life + 2.5) / 2.5);
-        this.alpha[i] = (p.kind === KIND.SMOKE ? 0.35 : 0.95) * (p.drain ? 1 : f); this.size[i] = p.kind === KIND.SMOKE ? 0.007 : p.size * 0.9; this.kind[i] = p.kind === KIND.SMOKE ? 1 : p.kind === KIND.METAL ? KIND.METAL : 0;
+      if (p.draining) {                                                  // draining condensate: deeper yellow, in its lane
+        col.copy(COLORS.drain); this.alpha[i] = Math.min(1, (p.s - this.drainEnd) / DRAIN.fade); this.size[i] = p.size * 1.35; this.kind[i] = KIND.COOLANT;
+      } else if (p.caught) {                                             // caught: where it stopped, its own colour, darker
+        col.copy(COLORS[p.kind]).multiplyScalar(p.kind === KIND.COOLANT ? 0.95 : 0.86);
+        const f = p.drain ? 1 : 1 - Math.max(0, (p.age - p.life + 2.5) / 2.5);
+        this.alpha[i] = 0.95 * f; this.size[i] = p.size * 0.92; this.kind[i] = p.kind;
       } else {
         col.copy(COLORS[p.kind]);
-        if (p.kind === KIND.METAL) col.multiplyScalar(0.8 + 0.7 * Math.pow(Math.max(0, Math.sin(this.time * 11 + p.ph)), 8));   // glints
+        if (p.kind === KIND.METAL) col.multiplyScalar(0.9 + 0.4 * Math.pow(Math.max(0, Math.sin(this.time * 11 + p.ph)), 8));   // glints
         const fadeIn = Math.min(1, p.s / 0.12);
-        this.alpha[i] = (p.kind === KIND.SMOKE ? 0.16 : p.kind === KIND.MIST ? 0.75 : 0.95) * fadeIn; this.size[i] = p.size; this.kind[i] = p.kind;
+        this.alpha[i] = (p.kind === KIND.FINE ? 0.85 : 0.95) * fadeIn; this.size[i] = p.size; this.kind[i] = p.kind;
       }
       this.col[j] = col.r; this.col[j + 1] = col.g; this.col[j + 2] = col.b;
     }
@@ -405,16 +434,25 @@ export class Filtration {
       if (!q.alive) { this.alpha[n] = 0; continue; }
       q.seg = this.place(v, q.s, q.seg, q.a, q.b, 0, i, 0.5);
       this.pos[j] = v.x; this.pos[j + 1] = v.y; this.pos[j + 2] = v.z;
-      const life = (q.s - this.nodes[Math.max(0, this.nodes.length - 3)].s) / Math.max(0.01, this.length - this.nodes[Math.max(0, this.nodes.length - 3)].s);
+      const life = (q.s - q.s0) / Math.max(0.01, this.length - q.s0);
       this.alpha[n] = 0.7 * Math.sin(Math.PI * Math.min(1, Math.max(0, life))); this.size[n] = 0.009; this.kind[n] = KIND.CLEAN;
       this.col[j] = COLORS[KIND.CLEAN].r; this.col[j + 1] = COLORS[KIND.CLEAN].g; this.col[j + 2] = COLORS[KIND.CLEAN].b;
     }
+    this.updateLane();
     const g = this.points.geometry;
     for (const k of ['position', 'aColor', 'aSize', 'aAlpha', 'aKind']) g.attributes[k].needsUpdate = true;
     const r = this.viewer.renderer, h = r.domElement.height;
     this.material.uniforms.uScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.viewer.camera.fov) / 2));
     this.stats.frames++;
     this.viewer.requestRender();
+  }
+
+  /** The condensate guide along the drain lane, from the Stage 1 face to where the condensate leaves (world). */
+  updateLane() {
+    const nodes = this.nodes, s1 = nodes && nodes.find((n) => n.stage === 'stage1'); if (!s1) { this.lane.visible = false; return; }
+    const a = this.lane.geometry.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < LANE_N; i++) { const s = s1.s + (this.drainEnd - s1.s) * (i / (LANE_N - 1)); this.place(v, s, 0, DRAIN.lane, 0, 0, 0, 0); a.setXYZ(i, v.x, v.y, v.z); }
+    a.needsUpdate = true; this.lane.computeLineDistances(); this.lane.visible = true;
   }
 
   /** One live frame: re-place the path with the unit, advance, upload. */
@@ -434,14 +472,25 @@ export class Filtration {
       stage1: at(...mid(P.s1)), stage2: at(...mid(P.s2)), impeller: at(P.axis.x, (P.imp.min.y + P.imp.max.y) / 2, P.axis.y),
       hepa: at(...mid(P.hepa)), outlet: P.carbon ? at((P.carbon.min.x + P.carbon.max.x) / 2, P.carbon.max.y + 0.12, (P.carbon.min.z + P.carbon.max.z) / 2) : at((P.hepa.min.x + P.hepa.max.x) / 2, P.hepa.max.y + 0.12, (P.hepa.min.z + P.hepa.max.z) / 2),
       inlet: at(ASSETS_SEAT[0], P.body.min.y + 0.02, ASSETS_SEAT[1]),
+      // the top filter section, at the HEPA filter's lower face (the Fibrebed filter of the technology sheet: not modelled)
+      fibrebed: at((P.hepa.min.x + P.hepa.max.x) / 2, P.hepa.min.y, (P.hepa.min.z + P.hepa.max.z) / 2),
     };
     if (this.machinePath) out.source = this.machinePath[1].p.clone();
+    // the condensate lane, half way between Stage 1 and where it re-enters the machine (the label's point)
+    if (this.nodes && this.drainMid !== undefined) { const v = new THREE.Vector3(); this.place(v, this.drainMid, 0, DRAIN.lane, 0, 0, 0, 0); out.drain = v; }
     if (P.carbon) out.carbon = at(...mid(P.carbon));
     out.boxes = { stage1: P.s1, stage2: P.s2, impeller: P.imp, hepa: P.hepa, body: P.body, carbon: P.carbon || null };
     return out;
   }
 
-  dispose() { this.stop(); this.points.geometry.dispose(); this.material.dispose(); }
+  dispose() { this.stop(); this.points.geometry.dispose(); this.material.dispose(); this.lane.geometry.dispose(); this.lane.material.dispose(); }
+
+  /** Particles alive now, per kind and state (tests, diagnostics). */
+  census() {
+    const c = { moving: { metal: 0, coolant: 0, fine: 0 }, caught: { metal: 0, coolant: 0, fine: 0 }, draining: 0 };
+    for (const p of this.st) { if (!p.alive) continue; if (p.draining) c.draining++; else c[p.caught ? 'caught' : 'moving'][KIND_NAMES[p.kind]]++; }
+    return c;
+  }
 }
 
 // the unit's seat (centre of its bottom fixings) in the CAD frame: the inlet is under the unit at the seat

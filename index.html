@@ -32,12 +32,16 @@
 
     <aside class="side side-left" aria-label="Filtration">
       <fieldset class="panel opt" id="panel-hepa">
-        <legend class="panel-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M5 9h14M8 13h8M11 17h2M12 17v4"/></svg>HEPA Filter</legend>
+        <legend class="panel-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M5 9h14M8 13h8M11 17h2M12 17v4"/></svg>HEPA Filter - High Efficiency Filter</legend>
         <div class="opt-list" id="opt-hepa"></div>
       </fieldset>
       <fieldset class="panel opt" id="panel-carbon">
         <legend class="panel-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7l6 6M9 12l6 6M15 7l-6 6"/></svg>Carbon Filter Unit</legend>
         <div class="opt-list" id="opt-carbon"></div>
+      </fieldset>
+      <fieldset class="panel opt" id="panel-prefilter">
+        <legend class="panel-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M4 14.5h16M10 7.5h4M10 12h4M10 16.5h4"/></svg>Pre-Filtration System</legend>
+        <div class="opt-list" id="opt-prefilter"></div>
       </fieldset>
     </aside>
 
@@ -55,6 +59,7 @@
         <div class="vp-mounts" id="vp-mounts" role="radiogroup" aria-label="Mounting configuration"></div>
         <div class="xopt"><span class="xopt-label">HEPA</span><div class="seg" id="x-hepa" role="radiogroup" aria-label="HEPA filter"></div></div>
         <div class="xopt"><span class="xopt-label">Carbon</span><div class="seg" id="x-carbon" role="radiogroup" aria-label="Carbon Filter Unit"></div></div>
+        <div class="xopt"><span class="xopt-label">Pre-filter</span><div class="seg" id="x-prefilter" role="radiogroup" aria-label="Pre-Filtration System"></div></div>
         <code class="xkey" id="x-key" title="Configuration ID"></code>
         <button class="xbtn" id="x-install" type="button" aria-pressed="false">Installation</button>
         <button class="vp-exit" id="vp-exit" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Exit 3D view</button>
@@ -125,8 +130,9 @@
         <div class="summary-head"><h2 class="summary-title" id="sum-title">Mist-Fit 550 configuration</h2><button class="btn-link" id="btn-reset" type="button">Reset Configuration</button></div>
         <dl class="sum-list">
           <div><dt>Mounting</dt><dd id="sum-mounting"></dd></div>
-          <div><dt>HEPA Filter</dt><dd id="sum-hepa"></dd></div>
+          <div><dt>HEPA Filter - High Efficiency Filter</dt><dd id="sum-hepa"></dd></div>
           <div><dt>Carbon Filter</dt><dd id="sum-carbon"></dd></div>
+          <div><dt>Pre-Filtration System</dt><dd id="sum-prefilter"></dd></div>
         </dl>
         <div class="sum-key"><span>Configuration ID</span><code id="sum-key"></code><button class="btn-icon" id="btn-copy-key" type="button" title="Copy configuration ID" aria-label="Copy configuration ID"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>
         <p class="sum-pending" id="sum-pending" hidden></p>
@@ -150,6 +156,11 @@
     <div class="dlg-head"><h2 id="dlg-title"></h2><button class="btn-icon" type="button" aria-label="Close" onclick="this.closest('dialog').close()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="dlg-body" id="dlg-body"></div>
     <div class="dlg-actions" id="dlg-actions"></div>
+  </dialog>
+  <dialog class="dlg ko-dlg" id="ko-dlg" aria-labelledby="ko-title" aria-describedby="ko-text">
+    <div class="ko-head"><svg class="ko-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><h2 id="ko-title"></h2></div>
+    <p class="ko-text" id="ko-text"></p>
+    <div class="dlg-actions"><button class="btn" id="ko-cancel" type="button">Cancel</button><button class="btn btn-primary" id="ko-ok" type="button"></button></div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </body>

@@ -2,8 +2,28 @@
  "mounting": "machine-stand",
  "kit": "M05SIK-0163-XC + M05SIK-0011-XC",
  "title": "Hardware: Machine Stand",
- "drawing": null,
+ "drawing": "Installation, MF-550-201-N with Adjustable Stand",
  "operations": [
+  {
+   "id": "stand",
+   "stage": 2,
+   "holes": "holes.json",
+   "holesKey": "stand",
+   "bolt": "hex-bolt",
+   "title": "Machine Stand to the machine roof",
+   "where": "Down through the 6 foot holes of the two stand brackets and the machine roof",
+   "washer": "nut",
+   "nut": "machine",
+   "xray": true,
+   "summary": "The stand feet are bolted through the machine roof; sealing washers and nuts inside the machine.",
+   "source": "Installation drawing \"Installation, MF-550-201-N with Adjustable Stand\" (AEROEX, 13 Nov 2025): Hex Bolt 1/4\"-20 (x6) through the stand; Sealing Washer 1/4\" (x6) and Hex Nut 1/4\"-20 (x6) inside the machine. Drill clearance holes for 1/4\" bolts using the stand as a template. Foot holes measured in the kit CAD (M05SUB-0163-XB, 2 x 3 holes, 7.14 mm).",
+   "notShown": [
+    "Machine Adaptor 6\" with 4 hex bolts and 4 hex nuts (sealant on its mating surface)",
+    "Hose with 2 hose clamps 6\"",
+    "Chip Strainer 6\" under the roof opening"
+   ],
+   "notShownSource": "On the drawing; no CAD supplied for these parts: named, not drawn."
+  },
   {
    "id": "base",
    "stage": 2,
@@ -13,7 +33,13 @@
    "where": "Down through the tray plate's 4 clearance holes and the stand top",
    "washer": "head",
    "nut": "below",
-   "source": "No drawing for this kit: the Standard tray is bolted to the stand top as the Base Plate drawing M05SIK-0001-XE bolts it to a machine roof (agreed with AEROEX): Hex Bolt 1/4\"-20 (x4) with 1/4\" Sealing Washer; Hex Nut 1/4\"-20 (x4) under the stand top."
+   "source": "No drawing for this kit: the Standard tray is bolted to the stand top as the Base Plate drawing M05SIK-0001-XE bolts it to a machine roof (agreed with AEROEX): Hex Bolt 1/4\"-20 (x4) with 1/4\" Sealing Washer; Hex Nut 1/4\"-20 (x4) under the stand top.",
+   "summary": "The tray is set on the stand top and bolted to it.",
+   "placeAfter": "stand",
+   "parts": [
+    "M05SUB-0041-XC#1@M05SIK-0011-XC",
+    "099SUC-0041-XA#1@M05SIK-0011-XC"
+   ]
   },
   {
    "id": "unit",
@@ -24,13 +50,15 @@
    "washer": "head",
    "nut": "clip-nut",
    "where": "Through the tray's 8 flange slots into the unit's 8 clip nuts",
-   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD."
+   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD.",
+   "summary": "Eight bolts through the tray flange into the clip nuts on the unit."
   }
  ],
  "flags": [
   {
-   "title": "Machine Stand to the machine",
-   "text": "Not on any supplied drawing: to be confirmed by AEROEX."
+   "title": "Hose connection",
+   "text": "Machine adaptor, hose clamps and chip strainer: not shown.",
+   "source": "On the installation drawing (Machine Adaptor 6\", Hose Clamp 6\" x2, Chip Strainer 6\"); no CAD supplied."
   }
  ],
  "flange": {

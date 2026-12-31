@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ConfigStore } from './config/ConfigStore.js';
-import { allConfigurations, configKey, parseKey, resolve, ASSETS, HEPA } from './config/catalog.js';
+import { allConfigurations, configKey, parseKey, resolve, ASSETS, HEPA, HEPA_TITLE } from './config/catalog.js';
 import { Viewer } from './scene/Viewer.js';
 import { AssetLibrary } from './scene/AssetLibrary.js';
 import { ProductScene } from './scene/ProductScene.js';
@@ -16,7 +16,7 @@ import { Tags } from './ui/tags.js';
 import { FiltrationView, filtrationPanel } from './ui/filtration.js';
 import { Hotspots, expandedView } from './ui/hotspots.js';
 
-export const VERSION = '0.9.0';   // carbon filter CAD on the HEPA filter, installation restart on a base change, impeller, isometric installation view
+export const VERSION = '1.0.0';   // knockout-hole preparation, blue turning arrow, roof X-ray, Machine Stand roof fixing, filtration after the installation, three contaminants, pre-filtration option
 
 const $ = (id) => document.getElementById(id);
 const toast = makeToast();
@@ -33,6 +33,7 @@ const pick = (id) => stage && stage.pickMounting(id);
 mountingSelector($('mount-top'), store, { variant: 'cards', onPick: pick });
 optionGroup($('opt-hepa'), store, 'hepa');
 optionGroup($('opt-carbon'), store, 'carbon');
+optionGroup($('opt-prefilter'), store, 'prefilter');
 const refit = autoFit();                                        // scale the desktop layout to the window
 summaryPanel(store, toast, refit);
 
@@ -68,12 +69,18 @@ selection.onChange((s) => installUi.markSelected(s));          // a bolt or clip
 // filtration view (particles through the stages, inside views, step-by-step presentation)
 const filtration = new FiltrationView({ viewer, product, install, store, tags });
 filtrationPanel(filtration, { refit });
+// a played installation that reaches its end goes straight on to the filtration demonstration (same scene, same timeline:
+// the unit just installed, the particles from the machine's cutting zone to the clean-air outlet)
+install.onComplete = async () => {
+  if (filtration.active || !install.active) return;
+  try { await filtration.open('machine', { fromInstall: true }); } catch (e) { console.error('[filtration]', e); toast('The filtration demonstration could not be started.'); }
+};
 // website interactions (aeroex.com): hotspots on the unit, expanded 3D view with the mountings over it, full screen
-const hotspots = new Hotspots({ viewer, product, store, layer: $('hs-layer'), hepaText: () => { const h = HEPA.find((x) => x.id === store.view.selection.hepa); return { title: `HEPA Filter ${h.label}`, text: `The final filter stage of this configuration: the ${h.label} HEPA filter (${h.size}). It captures the remaining fine particles and smoke.` }; } });
+const hotspots = new Hotspots({ viewer, product, store, layer: $('hs-layer'), hepaText: () => { const h = HEPA.find((x) => x.id === store.view.selection.hepa); return { title: `${HEPA_TITLE} \u00b7 ${h.label}`, text: `The final filter of this configuration (${h.size}): fine contaminants are captured by the HEPA filter.` }; } });
 const syncHotspots = () => hotspots.setEnabled(!install.active && !filtration.active);
 install.onChange(syncHotspots);
 mountingSelector($('vp-mounts'), store, { variant: 'cards', onPick: pick });
-segmentGroup($('x-hepa'), store, 'hepa'); segmentGroup($('x-carbon'), store, 'carbon');
+segmentGroup($('x-hepa'), store, 'hepa'); segmentGroup($('x-carbon'), store, 'carbon'); segmentGroup($('x-prefilter'), store, 'prefilter');
 store.subscribe((v) => { $('x-key').textContent = v.key; });
 filtration.onChange((st) => {                                    // the product's own filter view is off meanwhile
   syncHotspots(); installUi.render(install.state());

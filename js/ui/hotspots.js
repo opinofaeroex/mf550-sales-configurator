@@ -8,15 +8,17 @@ import * as THREE from 'three';
  * The movements use the unit CAD as it is — no hinge or part is invented:
  *   access door  — held by 4 hex flange bolts with bonded washers (CAD n204–n211): the bolts back out, the door comes
  *                  off forwards and is laid down in front of the unit;
- *   stage 1 / 2  — the filter drawers (n29, n66) slide out of the door opening, forwards along their tracks;
+ *   stage 1 / 2  — the filter drawers (n29, n66) slide out of the door opening, forwards along their tracks; while a
+ *                  drawer is out, the access door (laid down in front) and the door frame (n158, the plate in front of the
+ *                  drawers) are hidden so the drawer and the inside are in clear view — shown again when both are back;
  *   HEPA filter  — the filter clamp with its knobs, bolts and nuts lifts, then the selected HEPA filter lifts out.
  * Product view only (closed in the installation and filtration views).
  */
-const DOOR = ['n157'], DOOR_HW = ['n204', 'n205', 'n206', 'n207', 'n208', 'n209', 'n210', 'n211'];
+const DOOR = ['n157'], FRAME = ['n158'], DOOR_HW = ['n204', 'n205', 'n206', 'n207', 'n208', 'n209', 'n210', 'n211'];
 const CLAMP = ['n165', 'n102', 'n103', 'n98', 'n100', 'n99', 'n101'];
 const TEXT = {
-  stage1: { title: 'Filter Stage 1 \u00b7 Innovative Mechanical Element', text: 'The Innovative Mechanical Element separates up to 90% of the oil mist and swarf. The smooth metal surfaces quickly drain fluid back to the machine.' },
-  stage2: { title: 'Filter Stage 2 \u00b7 Demister Element', text: 'The Demister Element supports the 1st stage to ensure up to 95% of the mist and swarf is removed with washable filters.' },
+  stage1: { title: 'Filter Stage 1 \u00b7 Mechanical Element', text: 'Separates up to 90% of coolant and oil mist and swarf, draining fluid back to the sump through smooth metal surfaces.' },
+  stage2: { title: 'Filter Stage 2 \u00b7 Demister Element', text: 'Supports the first stage, removing up to 95% of mist and swarf with washable filters.' },
 };
 const ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -44,6 +46,9 @@ export class Hotspots {
     if (this.enabled === on && this.layer.hidden === !on) return;   // called on every view change: only a real change redraws
     this.enabled = on; if (!on) this.reset(); this.layer.hidden = !on; this.viewer.requestRender();
   }
+
+  /** Which unit parts the hotspots have hidden now (tests). */
+  hiddenParts() { return [...this.nodes(DOOR), ...this.nodes(FRAME)].filter((o) => !o.visible).map((o) => o.name); }
 
   /** Open / close one hotspot (the stages need the door open; opening one stage closes the other). */
   toggle(id) {
@@ -96,6 +101,10 @@ export class Hotspots {
       o.position.copy(p); o.quaternion.copy(R).multiply(b.q);
     };
     if (door) move(door, new THREE.Vector3());
+    // a filter drawer out (or coming out): the door and the door frame are put out of the way (hidden), so nothing stands
+    // in front of the drawers; back when both drawers are in
+    const drawerOut = Math.max(this.state.stage1, this.state.stage2, this.target.stage1, this.target.stage2) > 0.001;
+    for (const o of [...this.nodes(DOOR), ...this.nodes(FRAME)]) o.visible = !drawerOut;
     // the 4 bolts and washers back out of the clip nuts, then are set aside (hidden) before the door comes off
     for (const o of this.nodes(DOOR_HW)) { const b = this.base(o); o.position.copy(b.p).add(new THREE.Vector3(back, 0, 0)); o.quaternion.copy(b.q); o.visible = s < 0.38; }
     // drawers slide out forwards

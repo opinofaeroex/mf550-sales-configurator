@@ -18,6 +18,13 @@ import { HardwareAnimation, HW } from './Hardware.js';
  * Hardware (Hardware.js, Fastening.js): stage 3 continues after the base has landed — its fixing bolts are shown,
  * placed and driven with the drill (or the ratchet where the drill does not fit) — and stage 4 after the unit has
  * landed — the 8 unit bolts the same way; those stages are longer, `durOf(stage)` gives the length.
+ *
+ * Roof-bolted bases (Standard, Pedestal, Offset Pedestal, Machine Stand: their nuts are inside the machine) show the
+ * machine in X-ray for the whole "Mounting base" stage (data/hardware/<mounting>.json, `xray`), so the fixing through
+ * the roof can be followed. A new installation (entering the view, or a base change) starts a new `process`: the panel
+ * asks the user to confirm the knockout-hole preparation before it plays (ui/installation.js); `onComplete` is called
+ * when the whole installation, played from stage 1, reaches the end of its last stage (the app then starts the
+ * filtration demonstration; playing one stage on its own does not).
  */
 export const STAGES = Object.freeze([
   { id: 'machine', title: 'Machine as supplied', dur: 4.5 },
@@ -45,6 +52,8 @@ export class InstallationView {
     this.listeners = new Set(); this.machine = null; this.data = null; this.ring = null; this.moves = 0;
     this.hw = new HardwareAnimation({ product, resolveUrl }); this.hwData = null; this.hwState = null; this.manifests = new Map();
     this.from = null;                                             // camera pose the current stage starts from
+    this.process = 0;                                             // a new installation process: entering, or a base change
+    this.onRestart = null; this.onComplete = null;                // set by the panel and the app
     // the user turned, zoomed or panned the view (not a click): stop steering the camera until Refocus or a stage change
     const c = viewer.controls; let gesture = false;
     c.addEventListener('start', () => { gesture = true; });
@@ -69,7 +78,8 @@ export class InstallationView {
       machine: this.data && this.data.machine, note: this.data && this.data.note,
       playing: this.playing, sequence: this.sequence, autoCamera: this.autoCamera, exploded: this.exploded,
       finished: this.t >= this.durOf(this.stage), progress: (before + this.t) / this.total(), durations: STAGES.map((_, i) => this.durOf(i)),
-      hardware: { mounting: m.id, data: hwd, state: this.hwState, items: hwd ? this.hw.items() : [], status: this.hwStatus && this.hwStatus.mounting === m.id ? this.hwStatus : { mounting: m.id, phase: 'loading' } },
+      process: this.process,
+      hardware: { mounting: m.id, data: hwd, state: this.hwState, joints: (hwd && this.hw.jointStates) || {}, items: hwd ? this.hw.items() : [], status: this.hwStatus && this.hwStatus.mounting === m.id ? this.hwStatus : { mounting: m.id, phase: 'loading' } },
     };
   }
 
@@ -188,7 +198,7 @@ export class InstallationView {
     for (const r of this.viewer.stage.children) if (r.name === 'stage-ring') r.visible = false;
     // the complete installation first: machine, base and unit together, centred in the isometric view (a smooth move);
     // Play then runs the installation from stage 1
-    this.shownMounting = this.store.view.selection.mounting;
+    this.shownMounting = this.store.view.selection.mounting; this.process++;
     this.stage = STAGES.length - 1; this.t = this.durOf(this.stage); this.sequence = false; this.playing = false;
     this.from = this.cameraNow();
     this.apply({ camera: false });
@@ -277,13 +287,27 @@ export class InstallationView {
     if (u) { u.visible = stage >= 3; u.position.copy(this.unit0).add(o.unit.to.clone().lerp(o.unit.from, 1 - mv(3))); }
     // hardware: the base's fixings in stage 3, the unit's in stage 4, seated from then on
     if (this.hw.built) this.hwState = this.hw.poseAt(stage, t);
-    this.setMachineXray(this.hw.built && this.hwState && stage === 2 ? this.hwState.xray || 0 : 0);
+    this.setMachineXray(this.xrayAt(stage, t));
     if (this.tags) {                                                   // hardware names pinned to the parts
       const want = this.hw.built && (stage === 2 || stage === 3) ? this.hw.tagsAt(stage, this.hwState) : [];
       for (const id of [...this.tags.items.keys()]) if (id.startsWith('hw:') && !want.some((w) => w.id === id)) this.tags.remove(id);
       for (const w of want) this.tags.set(w.id, { ...w, cls: 'tag-hw' });
     }
     this.product.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * Machine X-ray at (stage, t): roof-bolted bases — the whole "Mounting base" stage (in from 0.4 s, out over the first
+   * 0.6 s of the next stage); other bases — while a tool works on a nut inside the machine (Fastening.js).
+   */
+  xrayAt(stage, t) {
+    const m = this.store.view.selection.mounting, d = this.hwData && this.hwData.mounting === m ? this.hwData : null;
+    const roof = !!d && d.operations.some((o) => o.xray && o.stage === 2);
+    if (roof && stage === 2) return smooth(clamp01((t - 0.4) / 0.8));
+    if (roof && stage === 3) return 1 - smooth(clamp01(t / 0.6));
+    let k = 0;
+    if (stage === 2 && this.hw.built) for (const st of Object.values(this.hw.jointStates || {})) if (st && st.xray) k = Math.max(k, st.xray);
+    return k;
   }
 
   /**
@@ -458,12 +482,17 @@ export class InstallationView {
     this.t += dt;
     const dur = this.durOf(this.stage);
     if (this.t >= dur) {
+      const wholeRun = this.sequence;                                    // played from stage 1 (Play), not one stage
       if (this.sequence && this.stage < STAGES.length - 1) {
         this.from = this.autoCamera ? this.endOf(this.stage) : null;
         this.stage += 1; this.t = Math.min(this.t - dur, 0.05);
       } else { this.t = dur; this.playing = false; this.sequence = false; }
       this.apply(); this.emit();
-      if (!this.playing) this.resolveDone();
+      if (!this.playing) {
+        this.resolveDone();
+        // the whole installation has been played to its end: the app goes on to the filtration demonstration
+        if (wholeRun && this.stage === STAGES.length - 1 && this.onComplete) this.onComplete();
+      }
       return;
     }
     this.apply();
@@ -517,11 +546,12 @@ export class InstallationView {
     if (!this.active) return;
     this.pendingRestart = false; this.clearHardware();
     this.playing = false; this.sequence = false; this.loopId = (this.loopId || 0) + 1; this.resolveDone();
-    this.stage = 0; this.t = 0; this.autoCamera = true; this.blend = null; this.restarts = (this.restarts || 0) + 1;
+    this.stage = 0; this.t = 0; this.autoCamera = true; this.blend = null; this.restarts = (this.restarts || 0) + 1; this.process++;
     this.from = this.cameraNow(); this.apply({ camera: false });
     this.viewer.moveTo(this.stagePose(0, 0), true);
     this.emit();
     this.prepareHardware();
+    if (this.onRestart) this.onRestart();                             // a new installation: the panel asks for the preparation
   }
 
   /** Where the unit's fixings are now (tests). */

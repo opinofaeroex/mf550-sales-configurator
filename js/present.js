@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { configured, messageOf } from './backend/client.js';
 import { getShared, requestQuoteFromShare, sharedVideoUrl } from './backend/api.js';
-import { PRODUCT, ASSETS, HEPA, resolve, validate, pendingReason } from './config/catalog.js';
+import { PRODUCT, ASSETS, HEPA, HEPA_TITLE, resolve, validate, pendingReason } from './config/catalog.js';
 import { videosReady } from './config/media.js';
 import { Viewer } from './scene/Viewer.js';
 import { AssetLibrary } from './scene/AssetLibrary.js';
@@ -43,7 +43,7 @@ async function main() {
     const [t, x] = REASONS[data && data.reason] || REASONS.invalid;
     message(t, data && data.reason === 'expired' && data.expiredAt ? `${x} (expired ${fmt(data.expiredAt)})` : x); return;
   }
-  const c = data.configuration, cfg = { mounting: c.mounting, hepa: c.hepa, carbon: !!c.carbon };
+  const c = data.configuration, cfg = { mounting: c.mounting, hepa: c.hepa, carbon: !!c.carbon, prefilter: !!c.prefilter };
   if (!validate(cfg).ok) { message('This configuration cannot be shown', 'Please contact your AEROEX contact.'); return; }
   const view = resolve(cfg);
   window.presentation = { view, data };                           // tests / diagnostics (public data only)
@@ -52,10 +52,10 @@ async function main() {
   document.title = `Mist-Fit 550 · ${view.labels.mountingLong} · AEROEX Technologies`;
   $('p-for').textContent = data.link.preparedFor ? `Presentation for ${data.link.preparedFor}` : 'Presentation';
   $('info-desc').textContent = PRODUCT.description;
-  const kits = document.createElement('small'); kits.textContent = view.labels.kits; kits.id = 'sum-kits';
-  $('sum-mounting').replaceChildren(view.labels.mountingLong, kits);
+  $('sum-mounting').textContent = view.labels.mountingLong;        // part numbers stay in the records, not on screen
   $('sum-hepa').textContent = view.labels.hepa.replace('HEPA ', '');
   $('sum-carbon').textContent = view.labels.carbon;
+  $('sum-prefilter').textContent = view.labels.prefilter;
   $('sum-key').textContent = view.key;
   const pend = view.pending.map((a) => `${ASSETS[a].label} (${pendingReason(a)})`);
   $('sum-pending').hidden = !pend.length; $('sum-pending').textContent = pend.length ? `Not shown in 3D yet: ${pend.join('; ')}.` : '';
@@ -86,7 +86,9 @@ async function main() {
   filtrationPanel(filtration);
   filtration.onChange((st) => { const fb = $('btn-filter-view'); fb.disabled = st.active; if (st.active && fb.getAttribute('aria-pressed') === 'true') { fb.setAttribute('aria-pressed', 'false'); product.setFilterView(false); } });
   window.presentation.filtration = filtration;
-  const hotspots = new Hotspots({ viewer, product, store, layer: $('hs-layer'), hepaText: () => { const h = HEPA.find((x) => x.id === store.view.selection.hepa); return { title: `HEPA Filter ${h.label}`, text: `The final filter stage of this configuration: the ${h.label} HEPA filter (${h.size}). It captures the remaining fine particles and smoke.` }; } });
+  // as in the configurator: a played installation goes straight on to the filtration demonstration
+  install.onComplete = async () => { if (filtration.active || !install.active) return; try { await filtration.open('machine', { fromInstall: true }); } catch (e) { console.error('[filtration]', e); } };
+  const hotspots = new Hotspots({ viewer, product, store, layer: $('hs-layer'), hepaText: () => { const h = HEPA.find((x) => x.id === store.view.selection.hepa); return { title: `${HEPA_TITLE} \u00b7 ${h.label}`, text: `The final filter of this configuration (${h.size}): fine contaminants are captured by the HEPA filter.` }; } });
   const syncHotspots = () => hotspots.setEnabled(!install.active && !filtration.active);
   install.onChange(syncHotspots); filtration.onChange(syncHotspots);
   window.presentation.hotspots = hotspots;
@@ -100,7 +102,7 @@ async function main() {
   else sharedVideoUrl(token).then((r) => {
     if (!r || !r.ok) { vStat.className = 'dlg-status is-error'; vStat.textContent = 'The installation video is not available. Please contact your AEROEX contact.'; return; }
     vEl.src = r.url; vEl.hidden = false;
-    vStat.textContent = `${view.labels.mountingLong} installation · demonstration machine and layout`;
+    vStat.textContent = `${view.labels.mountingLong} installation · demonstration machine`;
     vEl.addEventListener('error', () => { vStat.className = 'dlg-status is-error'; vStat.textContent = 'The installation video could not be played. Please reload the page.'; }, { once: true });
   }).catch((e) => { console.error('[video]', e); vStat.className = 'dlg-status is-error'; vStat.textContent = 'The installation video could not be loaded. Please reload the page.'; });
   document.addEventListener('ar-exit', () => { const s = viewer.renderer.xr.getSession && viewer.renderer.xr.getSession(); if (s) s.end(); });

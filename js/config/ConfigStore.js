@@ -2,7 +2,7 @@ import { DEFAULT_CONFIG, configKey, parseKey, resolve, validate } from './catalo
 
 /**
  * The single source of truth for the current selection. Every control writes through `set()`, every view listens with
- * `subscribe()`. An invalid change is refused (the state never holds a configuration that is not one of the 24).
+ * `subscribe()`. An invalid change is refused (the state never holds a configuration that is not one of the 48).
  * The key is mirrored in the address (#/configure/MF550-…), so a configuration can be reopened or bookmarked.
  */
 export class ConfigStore {
@@ -10,7 +10,7 @@ export class ConfigStore {
     this.listeners = new Set();
     this.hash = hash;
     const fromHash = hash ? ConfigStore.keyFromHash(location.hash) : null;
-    this.state = { ...(fromHash ? parseKey(fromHash) : null) || { ...initial } };
+    this.state = { prefilter: false, ...((fromHash ? parseKey(fromHash) : null) || { ...initial }) };
     this.view = resolve(this.state);
     this.changes = 0;
     if (hash) window.addEventListener('hashchange', () => {
@@ -27,6 +27,8 @@ export class ConfigStore {
   set(partial, { source = 'ui' } = {}) {
     const next = { ...this.state, ...partial };
     if (typeof partial.carbon === 'string') next.carbon = partial.carbon === 'true';
+    if (typeof partial.prefilter === 'string') next.prefilter = partial.prefilter === 'true';
+    next.prefilter = !!next.prefilter;                             // a record or key from before v1.0: no pre-filtration
     const v = validate(next);
     if (!v.ok) { console.warn('[config] refused:', v.errors.join('; ')); return false; }
     if (configKey(next) === this.view.key) return false;

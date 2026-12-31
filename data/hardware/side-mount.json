@@ -13,7 +13,8 @@
    "where": "Through the wall plate's 9 clearance holes and the machine side wall",
    "washer": "nut",
    "nut": "machine",
-   "source": "Installation drawing M05SIK-0004-XF sheet 2: Hex Bolt 1/4\"-20 (x9); Sealing Washer 1/4\" (x9) and Hex Nut 1/4\"-20 (x9) inside the machine. Apply a sealant to the mating surface if required."
+   "source": "Installation drawing M05SIK-0004-XF sheet 2: Hex Bolt 1/4\"-20 (x9); Sealing Washer 1/4\" (x9) and Hex Nut 1/4\"-20 (x9) inside the machine. Apply a sealant to the mating surface if required.",
+   "summary": "Bolted through the machine wall; sealing washers and nuts inside the machine."
   },
   {
    "id": "unit",
@@ -24,7 +25,8 @@
    "washer": "head",
    "nut": "clip-nut",
    "where": "Through the tray's 8 flange slots into the unit's 8 clip nuts",
-   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD."
+   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD.",
+   "summary": "Eight bolts through the tray flange into the clip nuts on the unit."
   }
  ],
  "flags": [],

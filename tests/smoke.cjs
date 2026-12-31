@@ -4,7 +4,7 @@
  *   npm test                                 # serves the app locally, runs headless Chromium
  *   MF550_GLB=/path/to/MF-550-210-B_GROUPED_ASSEMBLY.glb npm test    # use a local copy of the Mist-Fit 550 model
  *
- * Covers: the catalog (24 configurations, keys), every configuration through the real controls (summary, key, both
+ * Covers: the catalog (48 configurations with the v1.0 pre-filtration option, keys; the 24 earlier keys unchanged), every configuration through the real controls (summary, key, both
  * mounting selectors, address, 3D scene slots, no duplicates, no reload, camera kept), one top selector (no bottom strip), keyboard,
  * reset, opening by address, pending-model labelling, later-phase actions disabled; the six base models (kits, floor
  * contact, the unit seated in the tray, its 8 clip-nut holes in the tray's flange slots, nothing through the flanges,
@@ -29,6 +29,13 @@ async function openPage(browser, viewport, hash = '') {
   if (process.env.MF550_GLB) await page.route('https://opinofaeroex.github.io/**/*.glb', (r) => r.fulfill({ path: process.env.MF550_GLB, headers: { 'access-control-allow-origin': '*', 'content-type': 'model/gltf-binary' } }));
   // these checks cover the app without a backend (the signed-in flows are tests/backend.cjs)
   await page.route('**/js/config/backend.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const BACKEND = Object.freeze({ url: '', anonKey: '', employeeDomain: 'aeroex.com' });" }));
+  await page.addInitScript(() => {   // v1.0 knockout-hole dialog: answered automatically (window.__ko = 'ok' | 'cancel')
+    window.__ko = window.__ko || 'cancel';
+    document.addEventListener('DOMContentLoaded', () => {
+      const d = document.getElementById('ko-dlg'); if (!d) return;
+      new MutationObserver(() => { if (d.open) setTimeout(() => { if (d.open) document.getElementById(window.__ko === 'ok' ? 'ko-ok' : 'ko-cancel').click(); }, 0); }).observe(d, { attributes: true, attributeFilter: ['open'] });
+    });
+  });
   await page.goto(BASE + hash);
   await page.waitForFunction(() => window.app && document.getElementById('vp-loading').classList.contains('is-done'), null, { timeout: 120000 });
   return { page, errors };
@@ -44,16 +51,18 @@ async function openPage(browser, viewport, hash = '') {
     const cat = await page.evaluate(() => {
       const c = app.catalog, all = c.allConfigurations(), keys = all.map(c.configKey);
       const bad = ['MF550-XX-H95-C0', 'MF550-STD-H90-C0', 'MF550-STD-H95-C2', '', 'MF550-STD-H95'].map(c.parseKey);
-      return { n: all.length, unique: new Set(keys).size, round: all.every((x) => { const p = c.parseKey(c.configKey(x)); return p && p.mounting === x.mounting && p.hepa === x.hepa && p.carbon === x.carbon; }),
-        mountings: [...new Set(all.map((x) => x.mounting))], hepa: [...new Set(all.map((x) => x.hepa))], carbon: [...new Set(all.map((x) => x.carbon))],
+      const old = all.filter((x) => !x.prefilter).map(c.configKey);
+      return { n: all.length, unique: new Set(keys).size, round: all.every((x) => { const p = c.parseKey(c.configKey(x)); return p && p.mounting === x.mounting && p.hepa === x.hepa && p.carbon === x.carbon && p.prefilter === x.prefilter; }),
+        oldKeys: old.length === 24 && old.every((k) => /^MF550-[A-Z]+-H9[59]-C[01]$/.test(k)) && keys.filter((k) => k.endsWith('-P1')).length === 24,
+        mountings: [...new Set(all.map((x) => x.mounting))], hepa: [...new Set(all.map((x) => x.hepa))], carbon: [...new Set(all.map((x) => x.carbon))], prefilter: [...new Set(all.map((x) => x.prefilter))],
         bad: bad.every((x) => x === null), example: c.configKey({ mounting: 'offset-pedestal', hepa: 'h99', carbon: true }),
         refused: app.store.set({ mounting: 'roof' }) === false && app.store.set({ hepa: 'h90' }) === false && app.store.key === 'MF550-STD-H95-C0' };
     });
-    check(cat.n === 24 && cat.unique === 24 && cat.round && cat.bad && cat.mountings.length === 6 && cat.mountings.includes('offset-pedestal') && cat.hepa.length === 2 && cat.carbon.length === 2,
-      `24 configurations generated from one catalog (6 mountings incl. Offset Pedestal × 2 HEPA × 2 carbon), 24 distinct keys, every key parses back to its configuration, malformed keys refused`);
+    check(cat.n === 48 && cat.unique === 48 && cat.round && cat.oldKeys && cat.bad && cat.mountings.length === 6 && cat.mountings.includes('offset-pedestal') && cat.hepa.length === 2 && cat.carbon.length === 2 && cat.prefilter.length === 2,
+      `48 configurations generated from one catalog (6 mountings incl. Offset Pedestal × 2 HEPA × 2 carbon × 2 pre-filtration), 48 distinct keys, every key parses back to its configuration; the 24 earlier keys are unchanged (no pre-filtration) and the 24 new ones end in -P1; malformed keys refused`);
     check(cat.example === 'MF550-OFFPED-H99-C1' && cat.refused, `deterministic keys (Offset Pedestal, HEPA 99 %, carbon → ${cat.example}); an unknown mounting or HEPA value is refused and the state is unchanged`);
 
-    console.log('\n[2] all 24 configurations through the controls');
+    console.log('\n[2] all 48 configurations through the controls');
     // the configuration controls alone (picking a base also opens the large machine view: tested in tests/v08.cjs)
     await page.evaluate(() => { app.stage.auto = false; });
     const r = await page.evaluate(async () => {
@@ -65,16 +74,18 @@ async function openPage(browser, viewport, hash = '') {
         const m1 = a.viewer.moves; mountMoves += m1 - m0;
         $(`#opt-hepa [data-value="${cfg.hepa}"]`).click();
         $(`#opt-carbon [data-value="${cfg.carbon}"]`).click();
+        $(`#opt-prefilter [data-value="${cfg.prefilter}"]`).click();
         await a.product.ready; await wait(20);
         filterMoves += a.viewer.moves - m1;
         const key = a.catalog.configKey(cfg), view = a.catalog.resolve(cfg), sc = a.product.inspect();
         const top = [...document.querySelectorAll('#mount-top [aria-checked="true"]')].map((b) => b.dataset.mounting);
         const car = [...document.querySelectorAll('#vp-mounts [aria-checked="true"]')].map((b) => b.dataset.mounting);   // the bar over the large view
         out.push({ key, ok: a.store.key === key && $('#sum-key').textContent === key && location.hash === `#/configure/${key}`
-          && $('#sum-mounting').firstChild.textContent === view.labels.mounting && $('#sum-kits').textContent === view.labels.kits && $('#sum-hepa').textContent === view.labels.hepa.replace('HEPA ', '') && $('#sum-carbon').textContent === view.labels.carbon
+          && $('#sum-mounting').textContent === view.labels.mounting && !$('#sum-kits') && !/M05SIK/.test($('.summary').textContent) && $('#sum-hepa').textContent === view.labels.hepa.replace('HEPA ', '') && $('#sum-carbon').textContent === view.labels.carbon && $('#sum-prefilter').textContent === view.labels.prefilter
           && top.join() === cfg.mounting && car.join() === cfg.mounting
           && $(`#opt-hepa [data-value="${cfg.hepa}"]`).classList.contains('is-on') && document.querySelectorAll('#opt-hepa .is-on').length === 1
           && $(`#opt-carbon [data-value="${cfg.carbon}"]`).classList.contains('is-on') && document.querySelectorAll('#opt-carbon .is-on').length === 1
+          && $(`#opt-prefilter [data-value="${cfg.prefilter}"]`).classList.contains('is-on') && document.querySelectorAll('#opt-prefilter .is-on').length === 1
           && sc.slots.product === 'mf550' && sc.assets.length === new Set(sc.assets).size && sc.children <= 4
           && Object.entries(sc.slots).every(([s, id]) => (id === null) === !(view.slots[s] && view.slots[s].status === 'available')),
         pendingShown: view.pending.every((p) => $('#sum-pending').textContent.includes(a.catalog.ASSETS[p].label)) && !$('#vp-pending').hidden === view.pending.length > 0 });
@@ -84,11 +95,11 @@ async function openPage(browser, viewport, hash = '') {
       return { out, filterMoves, mountMoves, firstLoads: loads1 - loads0, reloads: a.library.loads - loads1, changes: a.store.changes };
     });
     const okAll = r.out.filter((x) => x.ok).length;
-    check(r.out.length === 24 && okAll === 24,
-      `every one of the 24 configurations set through the top cards and the HEPA / carbon radios: summary, configuration ID, address, both mounting selectors and the radios all show it (${okAll}/24)${okAll < 24 ? ' — failing: ' + r.out.filter((x) => !x.ok).map((x) => x.key).join(', ') : ''}`);
-    check(r.out.every((x) => x.pendingShown), 'what is not drawn yet (Carbon Filter Unit: mounting position to be confirmed) is named in the summary and over the 3D view for every configuration (no stand-in geometry, no invented position)');
-    check(r.firstLoads === 8 && r.reloads === 0 && r.filterMoves === 0 && r.mountMoves === 5,
-      `3D scene: one object per slot, no duplicates after ${r.changes} changes; each base, HEPA filter and (v0.9) carbon unit model loaded once (${r.firstLoads} new: 5 bases, 2 filters, the carbon unit; ${r.reloads} reloads on revisits); a filter change never moves the camera, a mounting change re-frames once (${r.mountMoves}× for 5 changes)`);
+    check(r.out.length === 48 && okAll === 48,
+      `every one of the 48 configurations set through the top cards and the HEPA / carbon / pre-filtration radios: summary (no part numbers on screen), configuration ID, address, both mounting selectors and the radios all show it (${okAll}/48)${okAll < 48 ? ' — failing: ' + r.out.filter((x) => !x.ok).map((x) => x.key).join(', ') : ''}`);
+    check(r.out.every((x) => x.pendingShown), 'what is not drawn yet (the Pre-Filtration System: 3D model to follow) is named in the summary and over the 3D view for every configuration that has it (no stand-in geometry, no invented position)');
+    check(r.firstLoads === 7 && r.reloads === 0 && r.filterMoves === 0 && r.mountMoves === 5,
+      `3D scene: one object per slot, no duplicates after ${r.changes} changes; each base, HEPA filter and carbon unit model loaded once (${r.firstLoads} new: 5 bases, the 99 % filter, the carbon unit — the 95 % filter came with the page; v1.0: two requests at the same moment share one load, where v0.9 loaded one model twice; ${r.reloads} reloads on revisits); a filter change never moves the camera, a mounting change re-frames once (${r.mountMoves}× for 5 changes)`);
 
     console.log('\n[2b] base models: the unit seated on each base');
     const fit = await page.evaluate(async () => {
@@ -253,8 +264,8 @@ async function openPage(browser, viewport, hash = '') {
     await page.evaluate(async () => { app.store.set({ hepa: app.store.view.selection.hepa === 'h99' ? 'h95' : 'h99' }); await app.product.ready; }); await page.waitForTimeout(300);
     const h95 = await selState(), onNew = await page.evaluate(() => app.selection.current && app.selection.current.target === app.product.slots.hepa.object && app.selection.current.overlays.length > 0);
     await page.click('#btn-filter-view');
-    check(!!pt && /^HEPA Filter (95|99)%$/.test(h99.title) && /^HEPA Filter (95|99)%$/.test(h95.title) && h95.title !== h99.title && /in · Mist-Fit 550 option$/.test(h95.sub) && onNew,
-      `the HEPA filter is selectable through the filter view; changing the option moves the selection to the new filter ("${h99.title}" → "${h95.title}", ${h95.sub})`);
+    check(!!pt && h99.title === 'HEPA Filter - High Efficiency Filter' && h95.title === h99.title && /^(95|99)% · /.test(h99.sub) && /^(95|99)% · /.test(h95.sub) && h95.sub !== h99.sub && /in · Mist-Fit 550 option$/.test(h95.sub) && onNew,
+      `the HEPA filter is selectable through the filter view; changing the option moves the selection to the new filter ("${h99.title}": ${h99.sub} → ${h95.sub})`);
     // empty space clears the selection
     const empty = await page.evaluate(() => { const r = app.viewer.renderer.domElement.getBoundingClientRect();
       for (let y = r.bottom - 30; y > r.top + 30; y -= 25) for (let x = r.left + 30; x < r.right - 60; x += 40) if (document.elementFromPoint(x, y) === app.viewer.renderer.domElement && !app.selection.pick(x, y)) return { x, y };
@@ -284,6 +295,7 @@ async function openPage(browser, viewport, hash = '') {
 
     console.log('\n[7] installation stage bar (real clicks) and labels in the installation view');
     await page.evaluate(async () => { app.store.set({ mounting: 'machine-stand', hepa: 'h99' }); await app.product.ready; });
+    await page.evaluate(() => { window.__ko = 'ok'; });              // the knockout-hole preparation confirmed: the stages play
     await page.click('#btn-install'); await page.waitForFunction(() => app.install.active && !document.getElementById('btn-install').disabled, null, { timeout: 120000 }); await page.waitForTimeout(800);
     // the stages play in real time: on this software renderer the full-window view is rendered at half resolution
     await page.evaluate(() => { app.viewer.renderer.setPixelRatio(0.5); app.viewer.resize(); });

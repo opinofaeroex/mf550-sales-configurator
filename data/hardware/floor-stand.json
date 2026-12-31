@@ -13,7 +13,8 @@
    "where": "Down through the tray plate's 4 clearance holes and the stand top",
    "washer": "head",
    "nut": "below",
-   "source": "No drawing for this kit: the Standard tray is bolted to the stand top as the Base Plate drawing M05SIK-0001-XE bolts it to a machine roof (agreed with AEROEX): Hex Bolt 1/4\"-20 (x4) with 1/4\" Sealing Washer; Hex Nut 1/4\"-20 (x4) under the stand top."
+   "source": "No drawing for this kit: the Standard tray is bolted to the stand top as the Base Plate drawing M05SIK-0001-XE bolts it to a machine roof (agreed with AEROEX): Hex Bolt 1/4\"-20 (x4) with 1/4\" Sealing Washer; Hex Nut 1/4\"-20 (x4) under the stand top.",
+   "summary": "The tray is bolted to the top of the stand."
   },
   {
    "id": "unit",
@@ -24,13 +25,15 @@
    "washer": "head",
    "nut": "clip-nut",
    "where": "Through the tray's 8 flange slots into the unit's 8 clip nuts",
-   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD."
+   "source": "Fastener confirmed by AEROEX (1/4-20 × 3/4, ERP CS-640); sealing washer per the installation drawings (\"Hex Bolt 1/4\\\"-20 (x8) with 1/4\\\" Sealing Washer\"). Slot and clip-nut positions from the CAD.",
+   "summary": "Eight bolts through the tray flange into the clip nuts on the unit."
   }
  ],
  "flags": [
   {
    "title": "Floor Stand to the floor",
-   "text": "Not on any supplied drawing: to be confirmed by AEROEX."
+   "text": "Fixing to the floor: not shown.",
+   "source": "Not on any supplied drawing: to be confirmed by AEROEX."
   }
  ],
  "flange": {

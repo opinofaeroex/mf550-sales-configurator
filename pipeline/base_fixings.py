@@ -37,6 +37,10 @@ KITS = {   # mounting: (kit, tray part, holes part, hole axis, bolt-head side, s
     'machine-stand':   ('M05SIK-0163-XC', 'M05SUB-0041-XC', 'M05SUB-0041-XC', 'y', +1, 'M05SUB-0165-XB', 'M05SIK-0011-XC', 0.0),
 }
 AX = {'x': 0, 'y': 1, 'z': 2}
+# further joints of a mounting to the machine, measured the same way: (key in holes.json, part with the holes (every
+# instance, the kit's own parts), hole axis, bolt-head side). Machine Stand: the 6 foot holes of its two brackets,
+# bolted to the machine roof (installation drawing "MF-550-201-N with Adjustable Stand": Hex Bolt 1/4"-20 (x6)).
+EXTRA = {'machine-stand': [('stand', 'M05SUB-0163-XB', 'y', +1)]}
 
 
 def kit_parts(m):
@@ -76,14 +80,20 @@ def frame_of(parts, tray_pn, yaw_deg):
     return (lambda P: ((np.atleast_2d(P) - origin) @ R.T) / 1000.0), R
 
 
-def holes(m):
+def holes(m, extra=None, parts=None):
     kit, tray_pn, holes_pn, ax, head, stand_top, top_kit, yaw = KITS[m]
-    parts = kit_parts(m)
+    parts = parts or kit_parts(m)
     to_glb, R = frame_of(parts, tray_pn, yaw)
-    hp = [p for p in parts if p['pn'] == holes_pn and (p.get('top') or not top_kit)]
-    assert len(hp) == 1, f'{m}: {holes_pn} x{len(hp)}'
+    if extra:                                                      # a further joint: every instance of its part
+        _, holes_pn, ax, head = extra
+        hp = [p for p in parts if p['pn'] == holes_pn and not p.get('top')]
+        assert hp, f'{m}: {holes_pn} not found'
+    else:
+        hp = [p for p in parts if p['pn'] == holes_pn and (p.get('top') or not top_kit)]
+        assert len(hp) == 1, f'{m}: {holes_pn} x{len(hp)}'
     i = AX[ax]; found = {}
-    for c in cylinders(hp[0]['shape']):
+    for part in hp:
+      for c in cylinders(part['shape']):
         if abs(abs(c['axis'][i]) - 1) < 1e-3 and 3.2 <= c['r'] <= 3.7:
             q = np.delete(c['at'], i)
             if ax == 'x' and c['at'][0] > -205: continue            # side mount: the wall plate only (not the tray-flange slots)
@@ -147,8 +157,12 @@ if __name__ == '__main__':
     res = {'units': 'm', 'frame': 'base frame of data/bases/<mounting>.json (seat origin, Y up)',
            'axis': 'unit vector from the bolt-head side into the machine', 'mountings': {}}
     for m in KITS:
-        h = holes(m); res['mountings'][m] = dict(kit=KITS[m][0], part=KITS[m][2], holes=h)
+        parts = kit_parts(m)
+        h = holes(m, parts=parts); res['mountings'][m] = dict(kit=KITS[m][0], part=KITS[m][2], holes=h)
         print(m, len(h), 'holes', h[0] if h else None)
+        for ex in EXTRA.get(m, []):
+            hx = holes(m, ex, parts=parts); res['mountings'][m][ex[0]] = dict(part=ex[1], holes=hx)
+            print(m, ex[0], len(hx), 'holes', hx)
     res['nut'] = nut_glb(f'{root}/assets/models/hardware/hex-nut-1-4-20.glb')
     print('nut', res['nut'])
     json.dump(res, open(f'{root}/data/hardware/holes.json', 'w'), indent=1)

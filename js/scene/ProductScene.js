@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ASSETS, mountingOf, HEPA } from '../config/catalog.js';
+import { ASSETS, mountingOf, HEPA, HEPA_TITLE } from '../config/catalog.js';
 
-const SLOTS = ['base', 'product', 'hepa', 'carbon'];
+const SLOTS = ['base', 'product', 'hepa', 'carbon', 'prefilter'];   // prefilter: no CAD yet (stays empty)
 
 /**
  * The configured product in the 3D view: one assembly group with four slots — mounting base, Mist-Fit 550, HEPA filter,
@@ -221,11 +221,11 @@ export class ProductScene {
     const base = this.slots.base.object, unit = this.slots.product.object, carbon = this.slots.carbon.object, hepa = this.slots.hepa.object;
     if (base && under(mesh, base)) {
       const m = mountingOf(v.selection.mounting);
-      return { key: `base:${m.id}`, target: base, title: m.label, sub: `Mounting base · kit ${m.kits.join(' + ')}` };
+      return { key: `base:${m.id}`, target: base, title: m.label, sub: 'Mounting base' };
     }
     if (hepa && under(mesh, hepa)) {
       const h = HEPA.find((x) => x.id === v.selection.hepa);
-      return { key: `hepa:${h.id}`, target: hepa, title: `HEPA Filter ${h.label}`, sub: `${h.size} · Mist-Fit 550 option` };
+      return { key: `hepa:${h.id}`, target: hepa, title: HEPA_TITLE, sub: `${h.label} · ${h.size} · Mist-Fit 550 option` };
     }
     if (carbon && under(mesh, carbon)) return { key: 'carbon', target: carbon, title: 'Carbon Filter Unit', sub: 'Mist-Fit 550 option' };
     if (unit && under(mesh, unit)) {
@@ -240,7 +240,9 @@ export class ProductScene {
   /** Label of a unit node (null if the node has no verified name). */
   labelFor(o) {
     const n = this.names && this.names[o.name]; if (!n) return null;
-    return { title: n.name, sub: n.group ? `${n.group} · Mist-Fit 550` : 'Mist-Fit 550' };
+    // part numbers in a group name (e.g. "Fibre Bed Filter (MF55-F005)") stay off the screen
+    const group = n.group ? n.group.replace(/\s*\([A-Z0-9]{2,}-[A-Z0-9-]+\)/g, '').trim() : '';
+    return { title: n.name, sub: group ? `${group} · Mist-Fit 550` : 'Mist-Fit 550' };
   }
 
   /** World positions of the unit's 8 fixing holes (tests: each must sit in a tray flange slot). */

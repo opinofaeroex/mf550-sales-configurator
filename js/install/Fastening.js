@@ -13,8 +13,10 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
  *   PLACE   — one after another, each bolt (with its sealing washer when it goes under the head) travels to its hole
  *             and is started by hand: the thread is engaged, the head stands off by the run left for the tool;
  *   FASTEN  — the tool comes in along a path clear of the parts, lines up with the bolt axis 40 mm out, engages the
- *             head, drives the bolt home (turns = run / thread pitch: 1/4-20 UNC), backs off and travels to the next;
- *             nuts and washers on the far side (inside the machine, under a stand top) are held there while it turns;
+ *             head (or the nut), and holds still while the bolt is driven home (turns = run / thread pitch: 1/4-20 UNC):
+ *             a blue turning arrow around the fastener shows the tightening (clockwise seen from the tool side, right-hand
+ *             thread) — the tool itself does not spin; the fastener lights up once it is seated; the tool backs off and
+ *             travels to the next; nuts and washers on the far side (inside the machine, under a stand top) are held there;
  *   VERIFY  — the tool leaves; every bolt stays seated.
  *
  * Tool choice and orientation are CHECKED, not assumed: the tool is approximated by boxes fitted to its own mesh (one
@@ -30,8 +32,11 @@ export const FT = Object.freeze({
   runDrill: 0.012,            // thread left for the drill: the bolt is started by hand (about 2 turns)
   runRatchet: 0.002,          // thread left for the ratchet: threaded in by hand first
   approach: 0.04,             // the tool lines up this far out along the axis before it engages
-  strokes: 8, strokeDeg: 72,  // ratchet: 8 strokes of 72° = 1.6 turns = 2 mm on a 1/4-20 thread
+  strokeDeg: 72,              // ratchet: the swing checked for room (±36° about the bolt axis); it is not animated
+  arrowR: 0.016,              // turning arrow: radius (clear of the socket), turns per second, fade, seated flash
+  arrowTurns: 0.9, arrowFade: 0.15, seated: 0.6,
 });
+export const ARROW_COLOR = 0x2f8fff;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 const smooth = (u) => u * u * (3 - 2 * u);
@@ -436,15 +441,8 @@ export class FastenSequence {
       x.gridNut = G.centre.clone().addScaledVector(G.along, off).addScaledVector(G.toward, -0.05);
       x.gridQ = new THREE.Quaternion().setFromUnitVectors(Zp, new THREE.Vector3(0, -1, 0));
     });
-    // a bolt with no tool access is turned by hand: an orange turning arrow shows the motion (as in the assembly app)
-    if (this.ops.some((x) => x.tool === 'hand')) {
-      const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xff8a00, depthTest: false, transparent: true, opacity: 0.95 });
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0016, 8, 40, Math.PI * 1.5), mat);
-      const head = new THREE.Mesh(new THREE.ConeGeometry(0.0042, 0.009, 12), mat);
-      head.position.set(0.014, 0, 0); head.rotation.z = 0;
-      g.add(arc, head); g.renderOrder = 12; g.traverse((m) => { if (m.isMesh) { m.renderOrder = 12; m.raycast = () => {}; m.userData.tool = 'hand'; } });
-      g.visible = false; g.name = `hardware:${this.id}:turn-arrow`; P.add(g); this.arrow = g;
-    }
+    // the blue turning arrow: shown around the fastener being tightened (every bolt, whichever tool or by hand)
+    this.arrow = turnArrow(FT.arrowR); this.arrow.name = `hardware:${this.id}:turn-arrow`; P.add(this.arrow);
     // tools: one instance per tool used in this sequence
     this.tools = {};
     for (const id of new Set(this.ops.map((x) => x.tool).filter((t) => t && t !== 'hand'))) this.tools[id] = this.makeTool(id);
@@ -663,7 +661,7 @@ export class FastenSequence {
       if (x.nutG) x.nutG.visible = shown && (t < tPlace + 0.3 || t >= x.tTravel);
       if (!shown) { x.state = 'hidden'; continue; }
       // drive progress (0 before, 1 after) and the turns already made by hand
-      const k = t < x.tDrive ? 0 : x.tool === 'ratchet' ? ratchetProgress((t - x.tDrive) / x.driveDur) : ease(clamp01((t - x.tDrive) / x.driveDur));
+      const k = t < x.tDrive ? 0 : ease(clamp01((t - x.tDrive) / x.driveDur));
       const turns = k * (x.run / pitch) * 2 * Math.PI, hand = x.handTurns * 2 * Math.PI;
       let pos, q = new THREE.Quaternion(), spin = 0, sc = 1;
       const seatedBolt = nutSide ? x.bear : x.bear.clone().addScaledVector(x.out, x.run);    // where the bolt waits for the tool
@@ -675,12 +673,12 @@ export class FastenSequence {
         const mid = x.gridBolt.clone().lerp(pre, 0.5).add(new THREE.Vector3(0, 0.08, 0));
         pos = u < 0.8 ? quad(x.gridBolt, mid, pre, u / 0.8) : pre.clone().lerp(seatedBolt, (u - 0.8) / 0.2);
         q.copy(x.gridQ).slerp(x.q, smooth(clamp01(u / 0.7)));
-        if (!nutSide && u > 0.8) spin = -((u - 0.8) / 0.2) * hand;
+        if (!nutSide && u > 0.8) spin = ((u - 0.8) / 0.2) * hand;              // threaded in by hand (clockwise)
         placing = x.i; x.state = 'placing';
       } else if (nutSide) {                                                  // the head is held; the nut is driven
         pos = x.bear.clone(); q.copy(x.q); x.state = t < x.tDrive ? 'started' : t < x.tRetract ? 'fastening' : 'installed';
       } else {                                                              // started by hand, then driven home
-        pos = x.bear.clone().addScaledVector(x.out, x.run * (1 - k)); q.copy(x.q); spin = -hand - turns;
+        pos = x.bear.clone().addScaledVector(x.out, x.run * (1 - k)); q.copy(x.q); spin = hand + turns;
         x.state = t < x.tDrive ? 'started' : t < x.tRetract ? 'fastening' : 'installed';
       }
       if (t >= x.tDrive && k >= 1) installed++;
@@ -692,18 +690,14 @@ export class FastenSequence {
       if (x.nutG) this.farPose(x.nutG, x, x.nutAt, t, { driven: nutSide, k, turns, hand });
       if (x.state === 'fastening' || (t >= x.tTravel && t < x.tDrive)) active = x.i;
       const on = phase === 'reveal' || x.i === active;
-      for (const m of [x.bolt, x.wm, x.nm]) if (m) m.material.emissive.setRGB(on ? 0.05 + 0.18 * pulse : 0, on ? 0.18 + 0.3 * pulse : 0, on ? 0.45 + 0.4 * pulse : 0);
+      // seated: a short flash as the drive ends (the fastener goes from "started" to "installed")
+      const flash = t >= x.tRetract ? 1 - smooth(clamp01((t - x.tRetract) / FT.seated)) : 0;
+      const e = on && !flash ? 1 : 0;
+      for (const m of [x.bolt, x.wm, x.nm]) if (m) m.material.emissive.setRGB(e * (0.05 + 0.18 * pulse) + 0.12 * flash, e * (0.18 + 0.3 * pulse) + 0.45 * flash, e * (0.45 + 0.4 * pulse) + 0.95 * flash);
     }
     if (phase === 'done') installed = n;
     const tool = this.poseTool(t, active);
-    if (this.arrow) {
-      const x = active >= 0 ? this.ops[active] : null, on = !!x && x.tool === 'hand' && t >= x.tEngage && t < x.tRetract;
-      this.arrow.visible = on && visible;
-      if (on) {
-        const head = x.boltG.position.clone().addScaledVector(x.out, this.kit.bolt.headM + 0.004);
-        this.arrow.position.copy(head); this.arrow.quaternion.copy(x.q).multiply(_q.setFromAxisAngle(Zp, -(t - x.tEngage) * 5));
-      }
-    }
+    if (this.arrow) this.poseArrow(t, active, visible);
     // inside the demonstration machine (solid panels): shown transparent while a tool works there
     const inside = this.ops.some((x) => x.side === 'nut' && x.nutKind === 'machine');
     const xray = inside ? smooth(clamp01((t - (this.tFasten - 0.8)) / 0.6)) * (1 - smooth(clamp01((t - this.tEnd) / 0.6))) : 0;
@@ -729,10 +723,10 @@ export class FastenSequence {
       return;
     }
     g.position.copy(at); g.quaternion.copy(x.q);
-    if (driven) { g.position.addScaledVector(x.axis, x.run * (1 - k)); g.quaternion.multiply(_q.setFromAxisAngle(Zp, hand + turns)); }
+    if (driven) { g.position.addScaledVector(x.axis, x.run * (1 - k)); g.quaternion.multiply(_q.setFromAxisAngle(Zp, -(hand + turns))); }   // clockwise seen from the nut side
   }
 
-  /** The tool at time t: travel, engage, drive (spinning), retract; returns which tool is working (for the panel). */
+  /** The tool at time t: travel, engage, drive (holding still on the fastener), retract; returns which tool is working (for the panel). */
   poseTool(t, active) {
     let id = null;
     for (const tool of Object.values(this.tools)) {
@@ -740,7 +734,7 @@ export class FastenSequence {
       const x = this.ops.find((o) => o.tool === tool.id && t >= o.tTravel && t < o.tDone);
       if (x) {
         const d = x.drive; id = x.tool; tool.g.visible = true;
-        let pos, q = x.qTool.clone(), spin = 0, fade = 1;
+        let pos, q = x.qTool.clone(), fade = 1;
         if (t < x.tEngage) {
           const u = ease(clamp01((t - x.tTravel) / x.travelDur));
           pos = x.path.curve.getPointAt(u); q = x.path.qAt(u);
@@ -748,13 +742,12 @@ export class FastenSequence {
         } else if (t < x.tDrive) {
           pos = x.A.clone().lerp(d.work.clone().addScaledVector(d.out, x.run), smooth(clamp01((t - x.tEngage) / FT.engage)));
         } else if (t < x.tRetract) {
-          const u = (t - x.tDrive) / x.driveDur, k = x.tool === 'ratchet' ? ratchetProgress(u) : ease(clamp01(u));
+          // the tool holds still on the fastener (it follows the head as the bolt seats); the blue arrow shows the turning
+          const k = ease(clamp01((t - x.tDrive) / x.driveDur));
           pos = d.work.clone().addScaledVector(d.out, x.run * (1 - k));
-          if (x.tool === 'ratchet') q.multiply(_q.setFromAxisAngle(Y, ratchetSwing(u)));
-          else spin = k * (x.run / this.kit.pitch) * 2 * Math.PI;
         } else pos = d.work.clone().lerp(x.A, smooth(clamp01((t - x.tRetract) / FT.retract)));
         tool.g.position.copy(pos); tool.g.quaternion.copy(q);
-        this.spinTool(tool, spin, d.af); this.setOpacity(tool, fade);
+        this.spinTool(tool, 0, d.af); this.setOpacity(tool, fade);           // socket sized to the hex; no spin
         continue;
       }
       const l = this.ops.find((o) => o.tool === tool.id && o.leave && t >= o.tDone && t < o.tDone + FT.leave);
@@ -827,6 +820,24 @@ export class FastenSequence {
     return { position: a.position.clone().lerp(b.position, w), target: a.target.clone().lerp(b.target, w) };
   }
 
+  /**
+   * The blue turning arrow around the fastener being driven: from the moment the tool engages (or the hand starts) to
+   * the end of the drive, on the turned element (the bolt head, or the nut when it is turned from the far side), in the
+   * plane across the bolt axis; it turns clockwise seen from the tool side (tightening, right-hand thread).
+   */
+  poseArrow(t, active, visible = true) {
+    const a = this.arrow, x = active >= 0 ? this.ops[active] : null;
+    const on = !!x && visible && t >= x.tEngage && t < x.tRetract + FT.arrowFade;
+    a.visible = on; if (!on) return;
+    const d = x.drive, into = d.out.clone().negate();
+    const k = t < x.tDrive ? 0 : ease(clamp01((t - x.tDrive) / x.driveDur));
+    // on the hex being turned (it moves in with the bolt as it seats), a little out towards the tool
+    a.position.copy(d.work).addScaledVector(d.out, x.run * (1 - k) + 0.004);
+    a.quaternion.setFromUnitVectors(Zp, into).multiply(_q.setFromAxisAngle(Zp, (t - x.tEngage) * FT.arrowTurns * 2 * Math.PI));
+    const fade = Math.min(smooth(clamp01((t - x.tEngage) / FT.arrowFade)), 1 - smooth(clamp01((t - x.tRetract) / FT.arrowFade)));
+    a.userData.mat.opacity = 0.95 * fade;
+  }
+
   hide() {
     for (const x of this.ops) { x.boltG.visible = false; if (x.washerG) x.washerG.visible = false; if (x.nutG) x.nutG.visible = false; }
     for (const tool of Object.values(this.tools)) tool.g.visible = false;
@@ -837,9 +848,24 @@ export class FastenSequence {
   dispose() {
     for (const x of this.ops) for (const g of [x.boltG, x.washerG, x.nutG]) if (g) { g.removeFromParent(); g.traverse((m) => { if (m.isMesh) m.material.dispose(); }); }
     for (const tool of Object.values(this.tools)) { tool.g.removeFromParent(); for (const m of tool.mats) m.dispose(); }
-    if (this.arrow) { this.arrow.removeFromParent(); this.arrow = null; }
+    if (this.arrow) { this.arrow.removeFromParent(); this.arrow.traverse((m) => { if (m.isMesh) m.geometry.dispose(); }); this.arrow.userData.mat.dispose(); this.arrow = null; }
     this.tools = {}; this.ops = [];
   }
+}
+
+/**
+ * The turning arrow: a 270° arc in the XY plane (radius r) with its arrowhead at the end, pointing the way of a positive
+ * turn about +Z — the group is turned so that +Z runs from the tool into the material, so the arrow reads clockwise from
+ * the tool side. Drawn over the scene (no depth test) so it stays readable around the tool.
+ */
+function turnArrow(r) {
+  const mat = new THREE.MeshBasicMaterial({ color: ARROW_COLOR, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
+  const g = new THREE.Group(), arc = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.11, 8, 48, Math.PI * 1.5), mat);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(r * 0.3, r * 0.7, 16), mat);
+  head.position.set(r * 0.35, -r, 0); head.rotation.z = -Math.PI / 2;      // at the arc's end (270°), along its tangent (+X)
+  g.add(arc, head); g.renderOrder = 12; g.visible = false; g.userData.mat = mat;
+  g.traverse((m) => { if (m.isMesh) { m.renderOrder = 12; m.raycast = () => {}; m.userData.tool = 'arrow'; } });
+  return g;
 }
 
 /** A spline route; the tool turns over its middle 60 %. */
@@ -855,13 +881,3 @@ function lineRoute(pts, q0, q1, C, turn = null) {
   return { curve, C, q0, qAt: (u) => q0.clone().slerp(q1, smooth(clamp01((u - u0) / Math.max(1e-3, u1 - u0)))) };
 }
 function quad(a, b, c, u) { const p = a.clone().lerp(b, u), q = b.clone().lerp(c, u); return p.lerp(q, u); }
-/** Ratchet: the bolt turns on the forward half of each stroke only (progress 0 → 1 in steps). */
-function ratchetProgress(u) {
-  u = clamp01(u); const s = u * FT.strokes, i = Math.floor(s), f = s - i;
-  return Math.min(1, (i + (f < 0.5 ? smooth(f / 0.5) : 1)) / FT.strokes);
-}
-/** Ratchet handle: forward stroke (turning the bolt) then back (free), ±36° about the axis. */
-function ratchetSwing(u) {
-  u = clamp01(u); const f = (u * FT.strokes) % 1, A = THREE.MathUtils.degToRad(FT.strokeDeg);
-  return -(f < 0.5 ? smooth(f / 0.5) : 1 - smooth((f - 0.5) / 0.5)) * A + A / 2;
-}
